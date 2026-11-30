@@ -245,7 +245,12 @@ async function init() {
   PATTERNS = d.patterns || []; REDS = d.red || [];
   S.dates = d.dates;
   $("date").min = d.dates[0]; $("date").max = d.latest;
+  // always open on the latest day; a ?date= (e.g. from the Summary page's back link) is used once, then dropped from the
+  // URL so a refresh / restored tab / bookmark comes back to the latest day
   await setDate(URLP.get("date") ? nearest(URLP.get("date")) : d.latest);
+  if (URLP.has("date")) { URLP.delete("date"); history.replaceState(null, "", location.pathname + (URLP.toString() ? "?" + URLP : "")); }
+  window.addEventListener("focus", checkLatest);
+  setInterval(checkLatest, 10 * 60 * 1000);
   $("date").onchange = () => setDate(nearest($("date").value));
   $("prevDay").onclick = () => step(-1); $("nextDay").onclick = () => step(1);
   $("latest").onclick = () => setDate(S.dates[S.dates.length - 1]);
@@ -329,6 +334,14 @@ async function init() {
   });
 }
 function markTF() { document.querySelectorAll("#tfs button").forEach(b => b.classList.toggle("on", b.dataset.tf === S.tf)); }
+async function checkLatest() {      // a new scan day arrived (server pulls P123 every 30 min): if you were on the latest, follow it
+  let d; try { d = await getJSON("/api/scr/dates"); } catch (e) { return; }
+  const old = S.dates[S.dates.length - 1];
+  if (!d.latest || d.latest === old) return;
+  const wasLatest = S.date === old;
+  S.dates = d.dates; $("date").max = d.latest;
+  if (wasLatest) { await setDate(d.latest); drawToast(`New scan day: ${d.latest}`); setTimeout(() => drawToast(""), 2500); }
+}
 function nearest(d) { const i = S.dates.findIndex(x => x >= d); return i < 0 ? S.dates[S.dates.length - 1] : S.dates[i]; }
 function step(n) { const i = S.dates.indexOf(S.date) + n; if (i >= 0 && i < S.dates.length) setDate(S.dates[i]); }
 

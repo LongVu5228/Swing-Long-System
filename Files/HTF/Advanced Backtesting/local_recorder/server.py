@@ -18,6 +18,7 @@ import json
 import os
 import sys
 import threading
+import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -530,7 +531,19 @@ if __name__ == "__main__":
                 print(f"market store up to date: {MS.coverage()[1]} (+{n} sessions)")
         except Exception as exc:  # noqa: BLE001
             print("market store update skipped:", exc)
-    threading.Thread(target=_store_update, daemon=True).start()
+    def _refresh_loop():
+        """Startup pull, then every 30 min: P123 checks for missing days locally (no API call when none are due);
+        when a new scan day lands, bring the market store up too. The pages follow the new latest day on their own."""
+        _store_update()
+        while True:
+            time.sleep(30 * 60)
+            try:
+                import p123_daily
+                if p123_daily.missing_days():
+                    _store_update()
+            except Exception as exc:  # noqa: BLE001
+                print("P123 re-check skipped:", exc)
+    threading.Thread(target=_refresh_loop, daemon=True).start()
     try:
         ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()
     except KeyboardInterrupt:

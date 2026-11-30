@@ -66,6 +66,10 @@ P123 pull, then the bars update.
   daily-bar estimate until DAS is wired in.
 - **Right panel** (redesigned 2026-11-26, see section 6). Three collapsible sections (Armed R1, Watch only, History),
   all using the same 2-column square cards.
+- **Always opens on the latest day** (2026-11-30). A `?date=` link, such as the Summary back link, is used once and then
+  removed from the URL, so a refresh, a restored tab or a bookmark lands on the latest day. The Summary page no longer
+  remembers its last day. The server re-checks P123 every 30 min (no API call unless a day is due). An open page checks
+  on focus and every 10 min, and jumps to a new scan day if you were on the latest one.
 - **Live vs replay.** The newest P123 day is labelled LIVE and uses `armed_live.json`. Older dates are replay practice
   and use `armed_replay.json`. Tags and drawings are global.
 

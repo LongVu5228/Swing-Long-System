@@ -117,9 +117,9 @@ const chips = ls => (ls || []).map(l => { const [w, b] = l.split(" "); return `<
 const chartUrl = t => `/chart?t=${encodeURIComponent(t)}&asof=${S.date}&mode=${S.mode}`;
 
 async function show(d) {
-  S.date = d; $("date").value = d; keep("date", d);
-  history.replaceState(null, "", `/summary?date=${d}`);
-  $("backLink").href = `/screener?date=${d}`;
+  S.date = d; $("date").value = d;
+  history.replaceState(null, "", "/summary");          // no date in the URL: a refresh / reopen starts on the latest day
+  $("backLink").href = d === S.latest ? "/screener" : `/screener?date=${d}`;
   $("cols").innerHTML = `<div class="empty">Loading ${d} …</div>`;
   let s;
   try { s = await getJSON(`/api/scr/summary?date=${d}&mode=${S.mode}`); }
@@ -277,11 +277,19 @@ async function init() {
   S.dates = D.dates;
   $("date").min = S.dates[0]; $("date").max = D.latest;
   $("mode").value = S.mode;
-  const want = new URLSearchParams(location.search).get("date") || load("date", D.latest);
-  const pick = d => { const i = S.dates.findIndex(x => x >= d); return i < 0 ? D.latest : S.dates[i]; };
+  S.latest = D.latest;
+  const want = new URLSearchParams(location.search).get("date") || D.latest;     // default: always the latest day
+  const pick = d => { const i = S.dates.findIndex(x => x >= d); return i < 0 ? S.latest : S.dates[i]; };
   $("prev").onclick = () => S.prev && show(S.prev);
   $("next").onclick = () => S.next && show(S.next);
-  $("latest").onclick = () => show(D.latest);
+  $("latest").onclick = () => show(S.latest);
+  const checkLatest = async () => {    // follow a new scan day if you were on the latest one
+    let d; try { d = await getJSON("/api/scr/dates"); } catch (e) { return; }
+    if (!d.latest || d.latest === S.latest) return;
+    const was = S.date === S.latest; S.latest = d.latest; S.dates = d.dates; $("date").max = d.latest;
+    if (was) show(d.latest);
+  };
+  window.addEventListener("focus", checkLatest); setInterval(checkLatest, 10 * 60 * 1000);
   $("date").onchange = () => $("date").value && show(pick($("date").value));
   $("mode").onchange = () => { S.mode = $("mode").value; keep("mode", S.mode); show(S.date); };
   $("q").addEventListener("input", applySearch);
