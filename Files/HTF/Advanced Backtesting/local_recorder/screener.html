@@ -147,6 +147,12 @@
   aside { width:380px; border-left:1px solid var(--line); overflow:auto; padding:10px 12px; flex-shrink:0; }
   aside h2 { font-size:14px; margin:6px 0 8px; display:flex; align-items:center; gap:6px; }
   aside h2 .n { color:var(--muted); font-weight:400; }
+  /* section counts: a pill right after each title */
+  #panel details > summary .n { display:inline-block; min-width:18px; text-align:center; margin-left:4px; padding:0 7px;
+                                 border-radius:10px; font-size:12px; font-weight:700; background:#131722; color:#fff; vertical-align:1px; }
+  #panel details > summary .n:empty { display:none; }
+  #panel #aboveBox > summary .n { background:#2962ff; } #panel #histBox > summary .n { background:#787b86; }
+  #panel #newsBox > summary .n { background:#f57c00; }
   .ac .mini { height:180px; margin-top:6px; position:relative; border-top:1px solid var(--soft); }
   .hint { color:var(--muted); font-size:11px; }
   .ac { border:1px solid var(--line); border-radius:6px; padding:8px 10px; margin-bottom:8px; }
@@ -211,8 +217,8 @@
     <details id="armedBox" open><summary>Armed R1 <span class="n" id="nActive"></span><span id="ptfs" style="float:right"><button class="mini-btn" data-ptf="1M">1M</button> <button class="mini-btn" data-ptf="2M">2M</button> <button class="mini-btn" data-ptf="3M">3M</button> <button class="mini-btn" id="resetMini" title="Snap the panel charts back to the selected range">Reset zoom</button></span></summary><div id="active" class="sqgrid"></div></details>
     <details id="aboveBox" open><summary>Touched R1 <span class="n" id="nAbove"></span></summary><div id="above" class="sqgrid"></div></details>
     <details id="histBox"><summary>History, last 30 days <span class="n" id="nHist"></span></summary><div id="hist" class="sqgrid"></div></details>
-    <div class="note">Trade state is a daily-bar estimate until DAS is wired in. Buy-stop shown at R1 + 1¢;
-      at 10:00 it moves to the 30-minute high + 1¢ if that is higher.</div>
+    <div class="note">Price only, no simulated trades: "touched" = a high reached R1 + 1¢. Real positions will come
+      from DAS. Buy-stop = R1 + 1¢, raised to the 30-minute high + 1¢ at 10:00 if that is higher.</div>
   </aside>
 </main>
 <script>
