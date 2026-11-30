@@ -116,6 +116,10 @@
   .tagfilter { margin-left:auto; position:relative; display:flex; gap:4px; align-items:center; color:var(--muted); font-size:12px; }
   .tagfilter #fBtn { padding:3px 10px; font-size:12px; border-radius:12px; max-width:340px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .tagfilter #fBtn.on { background:#131722; color:#fff; border-color:#131722; }
+  .tagfilter .qf { padding:3px 9px; font-size:12px; border-radius:12px; font-weight:600; }
+  .tagfilter .qf[data-qf="UT"] { color:#b35c00; } .tagfilter .qf[data-qf="DT"] { color:#c62828; }
+  .tagfilter .qf.on { background:#131722; color:#fff; border-color:#131722; }
+  .tagfilter #fBtn { margin-left:4px; }
   .tagfilter #fClr { padding:2px 7px; font-size:12px; border-radius:12px; }
   #fMenu { position:absolute; right:0; top:calc(100% + 4px); z-index:60; background:#fff; border:1px solid var(--line);
            border-radius:8px; box-shadow:0 6px 20px rgba(0,0,0,.15); padding:8px; min-width:210px; color:var(--fg); font-size:12px; }
@@ -262,7 +266,7 @@ const SPECIAL = new Set(["armed", "drawn"]);     // not tied to Today / Graduate
 
 // view: today = on the list today | grads = on that list in the past ~3 months, not today | backlog = last on it more
 // than ~3 months ago (back to 2005, delisted names dropped). Once a ticker hits a scan it never leaves the screener.
-const VIEWS = [["today", "Today"], ["grads", "Graduates (3M)"], ["both", "Today + Grads"], ["backlog", "Backlog"], ["summary", "Summary"]];
+const VIEWS = [["both", "Today + Grads"], ["today", "Today"], ["grads", "Graduates (3M)"], ["backlog", "Backlog"], ["summary", "Summary"]];
 const LISTVIEWS = ["today", "grads", "backlog"];      // the three real list sets (whereIs / "not here" jumps)
 const S = {dates: [], date: null, data: null, armed: null, tab: "1m_small", tf: "6M", grid: "4x2", page: 0, charts: [],
            cache: new Map(), view: "today", backlog: null, minis: [], panelSig: "", recent: [],
@@ -282,17 +286,17 @@ function keep(k, v) { try { localStorage.setItem("scr." + k, v); } catch (e) {} 
 
 async function init() {
   const URLP = new URLSearchParams(location.search);
-  S.tf = load("tf", "6M"); S.grid = load("grid", "4x2"); S.tab = URLP.get("tab") || load("tab", "1m_small");
+  S.tf = load("tf", "6M"); S.grid = load("grid", "4x2"); S.tab = URLP.get("tab") || "all";   // fresh start every open: All tab
   if (!TABS.some(t => t.key === S.tab)) S.tab = "1m_small";
   S.listsOpen = load("listsOpen", "0") === "1";
-  S.view = URLP.get("view") || (URLP.get("grads") === "1" ? "grads" : "today");     // always opens on Today
-  if (!VIEWS.some(v => v[0] === S.view)) S.view = "today";
+  S.view = URLP.get("view") || (URLP.get("grads") === "1" ? "grads" : "both");      // always opens on Today + Grads
+  if (!VIEWS.some(v => v[0] === S.view)) S.view = "both";
   $("gridSel").value = S.grid;
   $("tfs").innerHTML = Object.keys(TF).filter(t => !TF[t].panelOnly).map(t => `<button data-tf="${t}">${t}</button>`).join(" ");
   $("tfs").onclick = e => { const t = e.target.dataset.tf; if (t) { S.tf = t; keep("tf", t); markTF(); S.charts.forEach(c => c.h && c.h.setTF(t)); } };
   markTF();
-  try { S.filter = new Set(JSON.parse(load("filter", "[]"))); } catch (e) {}
-  S.exclude = new Set(); try { S.exclude = new Set(JSON.parse(load("filterEx", "[]"))); } catch (e) {}
+  // fresh start every open: no tag filter (the filter is kept only while the page stays open)
+  S.filter = new Set(); S.exclude = new Set(); S.filterAll = false;
   await loadTags();
   const d = await getJSON("/api/scr/dates");
   PATTERNS = d.patterns || []; REDS = d.red || [];
@@ -334,6 +338,13 @@ async function init() {
   $("armedBox").addEventListener("toggle", () => keep("armedOpen", $("armedBox").open ? "1" : "0"));
   renderTagFilter();
   $("tagFilter").addEventListener("click", e => {
+    const q = e.target.closest("[data-qf]");
+    if (q) {
+      const t = q.dataset.qf, on = S.filter.size === 1 && !S.exclude.size && S.filter.has(t);
+      S.filter = new Set(on ? [] : [t]); S.exclude.clear(); saveFilter();
+      if ($("fMenu")) $("fMenu").remove();
+      renderTagFilter(); S.page = 0; renderTabs(); render(); return;
+    }
     if (e.target.closest("#fBtn")) { $("fMenu") ? closeFilterMenu() : openFilterMenu(); return; }
     if (e.target.closest("#fClr")) { S.filter.clear(); S.exclude.clear(); saveFilter(); closeFilterMenu(true); return; }
     if (e.target.closest("#fMenu [data-none]")) { S.filter.clear(); S.exclude.clear(); saveFilter(); syncFilterMenu(); }
@@ -496,12 +507,16 @@ function filterLabel() {
   const inc = S.filter.size ? [...S.filter].join(S.filterAll ? " + " : " / ") : "any";
   return "Tags: " + inc + (S.exclude.size ? " − not " + [...S.exclude].join(", ") : "") + " ▾";
 }
+const QUICK_F = ["Armed", "Unarmed", "UT", "DT"];
 function renderTagFilter() {
   const open = !!$("fMenu");
   const tip = !filterOn() ? "Filter the grid by tags" :
     (S.filter.size ? (S.filterAll ? "Showing tickers with ALL of: " : "Showing tickers with ANY of: ") + [...S.filter].join(", ") : "All tickers") +
     (S.exclude.size ? " — excluding any with: " + [...S.exclude].join(", ") : "");
-  $("tagFilter").innerHTML = `<button id="fBtn" class="${filterOn() ? "on" : ""}" title="${tip}">${filterLabel()}</button>` +
+  // quick filters: one click = exactly that one filter (replaces the dropdown's choice); click it again to clear
+  const only = S.filter.size === 1 && !S.exclude.size ? [...S.filter][0] : null;
+  const quick = QUICK_F.map(t => `<button class="qf${only === t ? " on" : ""}" data-qf="${t}" title="${only === t ? "Clear the filter" : "Show only " + t + " tickers"}">${t}</button>`).join("");
+  $("tagFilter").innerHTML = quick + `<button id="fBtn" class="${filterOn() ? "on" : ""}" title="${tip}">${filterLabel()}</button>` +
     (filterOn() ? `<button id="fClr" title="Clear the tag filter">✕</button>` : "");
   if (open) openFilterMenu(true);
 }
