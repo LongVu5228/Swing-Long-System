@@ -62,19 +62,23 @@ P123 pull, then the bars update.
   drag moves an end point or the whole line. Lines can end in the blank future area. They are synced across every chart
   of the ticker.
 - **Arming.** Double-click a daily candle: its high becomes R1, then a pattern popup arms it (red patterns are watch
-  only). You can also arm from the full chart (`/chart`). Armed items don't expire; disarm them yourself. Trade state is a
-  daily-bar estimate until DAS is wired in.
+  only). You can also arm from the full chart (`/chart`). Armed items don't expire; disarm them yourself. Trade state is not
+  simulated; real fills will come from DAS.
 - **Right panel** (redesigned 2026-11-26, see section 6). Three collapsible sections (Armed R1, Watch only, History),
   all using the same 2-column square cards.
 - **Always opens on the latest day** (2026-11-30). A `?date=` link, such as the Summary back link, is used once and then
   removed from the URL, so a refresh, a restored tab or a bookmark lands on the latest day. The Summary page no longer
   remembers its last day. The server re-checks P123 every 30 min (no API call unless a day is due). An open page checks
   on focus and every 10 min, and jumps to a new scan day if you were on the latest one.
-- **Right panel order (2026-11-30):** What changed, Positions, Armed R1, Watch only, History.
-  - **What changed:** the latest day's events, grouped: crossed R1 (→ Positions, or "stopped same day"), +20% partial,
-    stopped / exited (→ History), and disarmed since that day (live only). Click a ticker to jump to its card.
-  - **Positions:** armed flags in an estimated open trade (IN TRADE), showing open R, entry day and ½ after the partial.
-  - **Armed R1:** now only the flags still waiting for a trigger.
+- **Right panel (2026-11-30): NO trade simulation.** The daily-bar trade estimate (fills, stops, R, positions) was
+  removed everywhere; it ignored the SPY filter and looked like real trades. Real positions will come from DAS.
+  - **What changed:** a red "entries OFF" line when SPY's prior close is below its 200-day. Then the latest day's R1
+    crosses (first high at R1 + 1¢ after arming), each tagged with the SPY gate for that day, plus disarms. Click a
+    ticker to jump to its card.
+  - **Armed R1:** every armed flag. Crossed ones show "✓ mm-dd ±x%" (the close vs the trigger) instead of the distance
+    to R1.
+  - **History:** disarmed flags only.
+  - **Summary page:** a "R1 crosses" line replaces the old trade events, with the same SPY note.
   - Opening the page always lands on the Today view.
 - **Live vs replay.** The newest P123 day is labelled LIVE and uses `armed_live.json`. Older dates are replay practice
   and use `armed_replay.json`. Tags and drawings are global.

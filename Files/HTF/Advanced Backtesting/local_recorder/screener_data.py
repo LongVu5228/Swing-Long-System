@@ -15,8 +15,9 @@ to the browser is cut at the as-of date, so a replay date never shows the future
 
 Armed flags: armed_replay.json / armed_live.json next to this file (replay practice never mixes with live).
 Window = the 15 sessions after the arm date (the arm day is the confirmation day, orders from the next session).
-Trade state before DAS is wired in is a DAILY-BAR ESTIMATE: triggered if a later high >= R1 + 1c, then
-stopped (low <= trigger * (1 - 0.75 ADR) before a +20% partial), exit on a 20-day SMA touch, else open.
+No trade simulation (removed 2026-11-30): the screener only reports price facts. "Crossed R1" = the first session
+after the arm date whose high >= R1 + 1c, tagged with the SPY gate for that day (SPY's PRIOR close vs its 200-day
+SMA; below = entries OFF, so no trade would be taken). Real positions come from DAS once it is wired in.
 """
 
 import json
@@ -689,38 +690,34 @@ def _sessions_between(a, b):
     return int(((TD > pd.Timestamp(a)) & (TD <= pd.Timestamp(b))).sum())
 
 
-def _trade_state(df, it, adr, asof, win_end):
-    """Daily-bar estimate of what the system would have done since the arm date (no minute data, no DAS)."""
+def _crossed_on(df, it, asof):
+    """First session after the arm date whose high reached R1 + 1c (None = not yet). A price fact, not a trade."""
     trig = round(it["r1"] + 0.01, 2)
-    # no automatic expiry (user disarms by hand, 2026-11-25): a trigger can come any session after the arm date
     after = df[(df.date > it["armed_on"]) & (df.date <= asof)]
     hit = after[after.high >= trig]
-    if hit.empty:
-        return {"state": "WAITING"}
-    d0 = hit.date.iloc[0]
-    fill = max(trig, float(hit.open.iloc[0]))
-    stop = fill * (1 - STOP_ADR * adr) if adr else None
-    risk = fill - stop if stop else None
-    sma20 = df.close.rolling(20).mean()
-    post = df[df.date >= d0]
-    partial = False
-    pon = None                                     # day of the first +20% (partial) high
-    for i, r in post.iterrows():
-        floor = fill if partial else stop          # breakeven after the first partial (+20%)
-        if floor is not None and r.low <= floor:
-            if not partial:
-                return {"state": "STOPPED", "entry_date": d0, "fill": fill, "closed_on": r.date, "R": -1.0}
-            return {"state": "EXITED", "entry_date": d0, "fill": fill, "closed_on": r.date, "R": 0.0, "note": "breakeven",
-                    "partial_on": pon}
-        if r.high >= fill * 1.20 and not partial:
-            partial = True; pon = r.date
-        if r.date > d0 and pd.notna(sma20[i]) and r.low <= sma20[i]:
-            px = min(float(r.open), float(sma20[i]))
-            return {"state": "EXITED", "entry_date": d0, "fill": fill, "closed_on": r.date, "partial_on": pon,
-                    "R": round((px - fill) / risk, 2) if risk else None}
-    last = float(df.close.iloc[-1])
-    return {"state": "IN TRADE", "entry_date": d0, "fill": fill, "partial_on": pon, "last": last,
-            "open_R": round((last - fill) / risk, 2) if risk else None, "open_pct": last / fill - 1}
+    return hit.date.iloc[0] if len(hit) else None
+
+
+_SPYGATE = {}
+
+
+def spy_gate(day):
+    """The entry rule's SPY filter for a session: SPY's PRIOR close vs its 200-day SMA (True = entries allowed)."""
+    if day in _SPYGATE:
+        return _SPYGATE[day]
+    s = bars_for("SPY", day)
+    if s is None or len(s) < 201:
+        p = os.path.join(DATA, "index_SPY.parquet")
+        s = _read(p)
+        s = s[s.date <= day] if s is not None else None
+    if s is None:
+        return None
+    s = s[s.date < day]                                  # prior close only
+    if len(s) < 200:
+        return None
+    ok = bool(s.close.iloc[-1] > s.close.tail(200).mean())
+    _SPYGATE[day] = ok
+    return ok
 
 
 def armed_view(mode, asof):
@@ -763,24 +760,17 @@ def armed_view(mode, asof):
         if it["status"] == "watch":
             watch.append(row)
             continue
-        st = _trade_state(df, it, a, asof, win_end)
-        row.update(st)
-        ev = {"ticker": it["ticker"], "id": it["id"], "pattern": it["pattern"]}
-        if st.get("entry_date") == asof:              # what happened on this day (the right panel's "What changed")
-            events.append(dict(ev, kind="triggered", fill=st.get("fill")))
-        if st.get("partial_on") == asof:
-            events.append(dict(ev, kind="partial"))
-        if st.get("closed_on") == asof:
-            events.append(dict(ev, kind=st["state"].lower(), R=st.get("R"), note=st.get("note")))
-        closed = st.get("closed_on")
-        if closed and closed <= asof:
-            if closed >= d10(pd.Timestamp(asof) - pd.Timedelta(days=30)):
-                hist.append(row)
-        else:
-            active.append(row)
-    active.sort(key=lambda x: (x["state"] != "IN TRADE", x["armed_on"]), reverse=False)
-    hist.sort(key=lambda x: x.get("closed_on") or "", reverse=True)
-    return {"active": active, "watch": watch, "history": hist, "events": events, "settings": s, "asof": asof, "mode": mode}
+        xd = _crossed_on(df, it, asof)                  # price fact only: no simulated fills / stops / R
+        row.update(state="CROSSED" if xd else "WAITING", crossed_on=xd,
+                   crossed_spy_ok=spy_gate(xd) if xd else None, since_cross=(last / trig - 1) if xd else None)
+        if xd == asof:                                  # the right panel's "What changed"
+            events.append({"kind": "crossed", "ticker": it["ticker"], "id": it["id"], "pattern": it["pattern"],
+                           "spy_ok": row["crossed_spy_ok"], "close_vs_trig": last / trig - 1})
+        active.append(row)
+    active.sort(key=lambda x: x["armed_on"])
+    hist.sort(key=lambda x: x.get("updated") or "", reverse=True)
+    return {"active": active, "watch": watch, "history": hist, "events": events, "spy_ok": spy_gate(asof),
+            "settings": s, "asof": asof, "mode": mode}
 
 
 def chart_payload(ticker, asof):
@@ -913,8 +903,9 @@ def _day_summary(day, mode, upto, ds):
         if v["asof"] == day and t not in now:
             aged.append({"ticker": t, "last_seen": last_seen.get(t), "why": "moved by hand"})
 
-    # trade events from the armed list (daily-bar estimates)
+    # R1 crossings from the armed list (price facts; tagged with the SPY gate - no simulated trades)
     trades = []
+    gate = spy_gate(day)
     for it in _load(mode):
         if it["armed_on"] > day or it.get("status") == "watch" or (it.get("status") == "disarmed" and it.get("was") == "watch"):
             continue
@@ -926,20 +917,9 @@ def _day_summary(day, mode, upto, ds):
         d = df[df.date <= day].reset_index(drop=True)
         if d.empty or d.date.iloc[-1] != day:
             continue
-        st = _trade_state(d, it, adr14(df), day, None)   # same ADR as the armed panel
-        base = {"ticker": it["ticker"], "pattern": it["pattern"], "r1": it["r1"]}
-        if st.get("entry_date") == day:
-            trades.append(dict(base, kind="Triggered", fill=st["fill"]))
-        if st.get("entry_date") and st.get("entry_date") < day and st["state"] in ("IN TRADE", "STOPPED", "EXITED"):
-            fill = st["fill"]
-            seg = d[(d.date > st["entry_date"]) & (d.date <= day)]
-            hit20 = seg[seg.high >= fill * 1.20]
-            prior = d[(d.date >= st["entry_date"]) & (d.date < day)]
-            if len(hit20) and hit20.date.iloc[0] == day and not (prior.high >= fill * 1.20).any():
-                trades.append(dict(base, kind="Partial +20%", fill=fill))
-        if st.get("closed_on") == day:
-            trades.append(dict(base, kind="Stopped" if st["state"] == "STOPPED" else "Exited", fill=st.get("fill"),
-                               R=st.get("R"), note=st.get("note")))
+        if _crossed_on(d, it, day) == day:
+            trades.append({"ticker": it["ticker"], "pattern": it["pattern"], "r1": it["r1"], "kind": "Crossed R1",
+                           "spy_ok": gate, "trigger": round(it["r1"] + 0.01, 2)})
 
     groups = {"new": new_first, "back_grad": back_grad, "back_backlog": back_backlog, "out_grad": out_grad,
               "aged": aged, "trades": trades}

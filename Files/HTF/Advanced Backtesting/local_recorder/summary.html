@@ -31,8 +31,7 @@
   .stat span { color:var(--muted); font-size:11px; }
   .trades { padding:8px 16px; border-bottom:1px solid var(--line); display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
   .trades .t { border:1px solid var(--line); border-radius:6px; padding:3px 8px; }
-  .trades .t.Triggered { background:#e3ebff; } .trades .t.Stopped { background:#fdecee; }
-  .trades .t.Exited { background:#e6f4f1; } .trades .t.Partial { background:#fff8e1; }
+  .trades .t.Crossed { background:#e3ebff; } .trades .t.off { background:#fdecee; }
   main { flex:1; min-height:0; display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:10px; padding:10px 16px; }
   .col { border:1px solid var(--line); border-radius:8px; display:flex; flex-direction:column; min-height:0; }
   .col h2 { margin:0; font-size:13px; padding:8px 10px; border-bottom:1px solid var(--line); display:flex; align-items:baseline; gap:6px; }
@@ -130,14 +129,15 @@ async function show(d) {
   $("thru").textContent = d === s.upto ? "Latest day: follow-up starts tomorrow" : `Follow-up: close ${d} → close ${s.upto}`;
   const c = s.counts;
   const stats = [["today", "On Today", c.today], ["new", "New", c.new], ["back", "Back on Today", c.back_grad + c.back_backlog],
-                 ["out", "Today → Grads", c.out_grad], ["aged", "Grads → Backlog", c.aged], ["trades", "Trade events", c.trades]];
+                 ["out", "Today → Grads", c.out_grad], ["aged", "Grads → Backlog", c.aged], ["trades", "R1 crosses", c.trades]];
   $("strip").innerHTML = stats.map(([k, lab, v]) => `<div class="stat"><b>${v}</b><span>${lab}</span></div>`).join("");
   const T = s.groups.trades;
-  $("trades").innerHTML = `<b style="margin-right:4px">Trades</b>` + (T.length ? T.map(t =>
-      `<span class="t ${t.kind.split(" ")[0]}"><a href="${chartUrl(t.ticker)}" target="_blank" rel="noopener"><b>${t.ticker}</b></a> ` +
-      `${t.kind}${t.R != null ? ` ${t.R >= 0 ? "+" : ""}${t.R}R` : ""}${t.note ? " (" + t.note + ")" : ""}` +
-      `${t.fill ? ` <span class="muted">@ ${fmt.px(t.fill)}</span>` : ""}</span>`).join("")
-    : `<span class="muted">No armed ticker triggered, hit +20% or closed this day (daily-bar estimate).</span>`);
+  const off = T.length && T[0].spy_ok === false;
+  $("trades").innerHTML = `<b style="margin-right:4px">R1 crosses</b>` + (T.length ? T.map(t =>
+      `<span class="t Crossed${t.spy_ok === false ? " off" : ""}"><a href="${chartUrl(t.ticker)}" target="_blank" rel="noopener"><b>${t.ticker}</b></a> ` +
+      `crossed R1 <span class="muted">@ ${fmt.px(t.trigger)}</span></span>`).join("") +
+      (off ? ` <span class="muted">SPY's prior close was below its 200-day: entries OFF, none of these would be traded.</span>` : "")
+    : `<span class="muted">No armed ticker crossed R1 this day.</span>`);
   $("cols").innerHTML = COLS.map(([k, lab, tip]) => {
     const rows = s.groups[k];
     const vals = rows.map(r => r.chg).filter(v => v != null);
