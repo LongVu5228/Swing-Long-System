@@ -77,8 +77,9 @@ P123 pull, then the bars update.
     ticker to jump to its card.
   - **Armed R1:** every armed flag. Crossed ones show "✓ mm-dd ±x%" (the close vs the trigger) instead of the distance
     to R1.
-  - **Above R1 now:** armed flags whose last close is above R1 + 1¢. They move back to Armed R1 if the close drops
-    below. This replaced the "Watch only (red flags)" section (red-flag watch items are no longer shown in the panel).
+  - **Touched R1:** armed flags whose high reached R1 + 1¢ at any point since arming (or that are above it now). They
+    stay there even if the price falls back below. This replaced the "Watch only (red flags)" section (red-flag watch
+    items are no longer shown in the panel). The feed and the Summary page say "touched R1" too.
   - **History:** disarmed flags only.
   - **Summary page:** a "R1 crosses" line replaces the old trade events, with the same SPY note.
   - Opening the page always lands on the Today view.

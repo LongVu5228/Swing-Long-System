@@ -204,7 +204,7 @@
   <aside id="panel">
     <details id="newsBox" open><summary>What changed <span class="n" id="nNews"></span></summary><div id="news"></div></details>
     <details id="armedBox" open><summary>Armed R1 <span class="n" id="nActive"></span><span id="ptfs" style="float:right"><button class="mini-btn" data-ptf="1M">1M</button> <button class="mini-btn" data-ptf="2M">2M</button> <button class="mini-btn" data-ptf="3M">3M</button> <button class="mini-btn" id="resetMini" title="Snap the panel charts back to the selected range">Reset zoom</button></span></summary><div id="active" class="sqgrid"></div></details>
-    <details id="aboveBox" open><summary>Above R1 now <span class="n" id="nAbove"></span></summary><div id="above" class="sqgrid"></div></details>
+    <details id="aboveBox" open><summary>Touched R1 <span class="n" id="nAbove"></span></summary><div id="above" class="sqgrid"></div></details>
     <details id="histBox"><summary>History, last 30 days <span class="n" id="nHist"></span></summary><div id="hist" class="sqgrid"></div></details>
     <div class="note">Trade state is a daily-bar estimate until DAS is wired in. Buy-stop shown at R1 + 1¢;
       at 10:00 it moves to the 30-minute high + 1¢ if that is higher.</div>
@@ -796,11 +796,11 @@ function crossNote(a) {             // already crossed R1: when, and where the c
   return `<span title="High reached R1 + 1¢ on ${a.crossed_on}${a.crossed_spy_ok === false ? " (SPY below its 200-day: no entry)" : ""}. Close vs trigger:${p}">✓ ${a.crossed_on.slice(5)}${p}</span>`;
 }
 // "What changed" on this day: price facts only (no simulated trades). The SPY line says whether entries were allowed.
-const EV = {crossed: ["▲", "crossed R1"], disarmed: ["–", "disarmed → History"]};
+const EV = {crossed: ["▲", "touched R1"], disarmed: ["–", "disarmed → History"]};
 function renderNews(evs) {
   $("nNews").textContent = evs.length || "";
   const spy = S.armed && S.armed.spy_ok === false
-    ? `<div class="ev spyoff"><span class="ic">!</span><span>SPY's prior close is below its 200-day: <b>entries OFF</b>. R1 crosses today would not be traded.</span></div>` : "";
+    ? `<div class="ev spyoff"><span class="ic">!</span><span>SPY's prior close is below its 200-day: <b>entries OFF</b>. R1 touches today would not be traded.</span></div>` : "";
   if (!evs.length) { $("news").innerHTML = spy + `<div class="empty">Nothing changed on ${S.date}.</div>`; return; }
   const by = {};
   evs.forEach(e => (by[e.kind] = by[e.kind] || []).push(e));
@@ -828,9 +828,9 @@ async function disarmNow(id, ticker, watch) {
 }
 function renderPanel() {
   const A = S.armed;
-  // Armed R1 = still below the trigger; "Above R1 now" = last close above R1 + 1¢ (price only). Red-flag watch items
-  // are no longer shown in the panel (removed 2026-11-30).
-  const isAbove = a => a.pct_to_r1 != null && a.pct_to_r1 < 0;
+  // Armed R1 = not touched yet; "Touched R1" = a high reached R1 + 1¢ since arming (or the close is above it now).
+  // Price only, no trades. Red-flag watch items are no longer shown in the panel (removed 2026-11-30).
+  const isAbove = a => !!a.crossed_on || (a.pct_to_r1 != null && a.pct_to_r1 < 0);
   const above = A.active.filter(isAbove), below = A.active.filter(a => !isAbove(a));
   $("nActive").textContent = below.length; $("nAbove").textContent = above.length; $("nHist").textContent = A.history.length;
   // mini charts are rebuilt only when the set of armed flags (or the date) changes; otherwise just the text refreshes,
@@ -845,8 +845,8 @@ function renderPanel() {
   if (sig !== S.panelSig) {
     S.minis.forEach(h => { h.detach(); h.chart.remove(); }); S.minis = [];
     $("active").innerHTML = below.length ? below.map(a => sqCard(a)).join("") :
-      `<div class="empty" style="grid-column:1 / -1">${A.active.length ? "Every armed ticker is above its R1." : "Nothing armed. Double-click a candle on any chart to arm it."}</div>`;
-    $("above").innerHTML = above.map(a => sqCard(a, "above")).join("") || `<div class="empty" style="grid-column:1 / -1">No armed ticker is closed above its R1.</div>`;
+      `<div class="empty" style="grid-column:1 / -1">${A.active.length ? "Every armed ticker has touched its R1." : "Nothing armed. Double-click a candle on any chart to arm it."}</div>`;
+    $("above").innerHTML = above.map(a => sqCard(a, "above")).join("") || `<div class="empty" style="grid-column:1 / -1">No armed ticker has touched its R1 yet.</div>`;
     $("hist").innerHTML = A.history.map(a => sqCard(a, "hist")).join("") || `<div class="empty" style="grid-column:1 / -1">none</div>`;
     S.panelSig = sig;
     below.concat(above, A.history).forEach(buildMini);

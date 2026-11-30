@@ -129,15 +129,15 @@ async function show(d) {
   $("thru").textContent = d === s.upto ? "Latest day: follow-up starts tomorrow" : `Follow-up: close ${d} → close ${s.upto}`;
   const c = s.counts;
   const stats = [["today", "On Today", c.today], ["new", "New", c.new], ["back", "Back on Today", c.back_grad + c.back_backlog],
-                 ["out", "Today → Grads", c.out_grad], ["aged", "Grads → Backlog", c.aged], ["trades", "R1 crosses", c.trades]];
+                 ["out", "Today → Grads", c.out_grad], ["aged", "Grads → Backlog", c.aged], ["trades", "R1 touches", c.trades]];
   $("strip").innerHTML = stats.map(([k, lab, v]) => `<div class="stat"><b>${v}</b><span>${lab}</span></div>`).join("");
   const T = s.groups.trades;
   const off = T.length && T[0].spy_ok === false;
-  $("trades").innerHTML = `<b style="margin-right:4px">R1 crosses</b>` + (T.length ? T.map(t =>
+  $("trades").innerHTML = `<b style="margin-right:4px">R1 touches</b>` + (T.length ? T.map(t =>
       `<span class="t Crossed${t.spy_ok === false ? " off" : ""}"><a href="${chartUrl(t.ticker)}" target="_blank" rel="noopener"><b>${t.ticker}</b></a> ` +
-      `crossed R1 <span class="muted">@ ${fmt.px(t.trigger)}</span></span>`).join("") +
+      `touched R1 <span class="muted">@ ${fmt.px(t.trigger)}</span></span>`).join("") +
       (off ? ` <span class="muted">SPY's prior close was below its 200-day: entries OFF, none of these would be traded.</span>` : "")
-    : `<span class="muted">No armed ticker crossed R1 this day.</span>`);
+    : `<span class="muted">No armed ticker touched R1 this day.</span>`);
   $("cols").innerHTML = COLS.map(([k, lab, tip]) => {
     const rows = s.groups[k];
     const vals = rows.map(r => r.chg).filter(v => v != null);
