@@ -704,20 +704,23 @@ def _trade_state(df, it, adr, asof, win_end):
     sma20 = df.close.rolling(20).mean()
     post = df[df.date >= d0]
     partial = False
+    pon = None                                     # day of the first +20% (partial) high
     for i, r in post.iterrows():
         floor = fill if partial else stop          # breakeven after the first partial (+20%)
         if floor is not None and r.low <= floor:
             if not partial:
                 return {"state": "STOPPED", "entry_date": d0, "fill": fill, "closed_on": r.date, "R": -1.0}
-            return {"state": "EXITED", "entry_date": d0, "fill": fill, "closed_on": r.date, "R": 0.0, "note": "breakeven"}
-        if r.high >= fill * 1.20:
-            partial = True
+            return {"state": "EXITED", "entry_date": d0, "fill": fill, "closed_on": r.date, "R": 0.0, "note": "breakeven",
+                    "partial_on": pon}
+        if r.high >= fill * 1.20 and not partial:
+            partial = True; pon = r.date
         if r.date > d0 and pd.notna(sma20[i]) and r.low <= sma20[i]:
             px = min(float(r.open), float(sma20[i]))
-            return {"state": "EXITED", "entry_date": d0, "fill": fill, "closed_on": r.date,
+            return {"state": "EXITED", "entry_date": d0, "fill": fill, "closed_on": r.date, "partial_on": pon,
                     "R": round((px - fill) / risk, 2) if risk else None}
     last = float(df.close.iloc[-1])
-    return {"state": "IN TRADE", "entry_date": d0, "fill": fill, "open_R": round((last - fill) / risk, 2) if risk else None}
+    return {"state": "IN TRADE", "entry_date": d0, "fill": fill, "partial_on": pon, "last": last,
+            "open_R": round((last - fill) / risk, 2) if risk else None, "open_pct": last / fill - 1}
 
 
 def armed_view(mode, asof):
@@ -726,7 +729,7 @@ def armed_view(mode, asof):
     risk_usd = s["account"] * s["risk_pct"] / 100
     lists = lists_for(asof) if asof in set(scan_dates()) else {"badges": {}, "lists": {}}
     caps = {r["ticker"]: r for v in lists["lists"].values() for r in v}
-    active, watch, hist = [], [], []
+    active, watch, hist, events = [], [], [], []
     for it in _load(mode):
         if it["armed_on"] > asof:
             continue                                     # armed after the replay date: hide
@@ -752,6 +755,8 @@ def armed_view(mode, asof):
         if it["status"] == "disarmed":
             if it.get("was") == "watch":
                 continue
+            if mode == "live" and it.get("updated", "")[:10] >= asof:     # disarmed since the latest scan day
+                events.append({"kind": "disarmed", "ticker": it["ticker"], "id": it["id"], "pattern": it["pattern"]})
             if it.get("updated", "")[:10] >= d10(pd.Timestamp(asof) - pd.Timedelta(days=30)) or mode == "replay":
                 hist.append(dict(row, state="DISARMED"))
             continue
@@ -760,6 +765,13 @@ def armed_view(mode, asof):
             continue
         st = _trade_state(df, it, a, asof, win_end)
         row.update(st)
+        ev = {"ticker": it["ticker"], "id": it["id"], "pattern": it["pattern"]}
+        if st.get("entry_date") == asof:              # what happened on this day (the right panel's "What changed")
+            events.append(dict(ev, kind="triggered", fill=st.get("fill")))
+        if st.get("partial_on") == asof:
+            events.append(dict(ev, kind="partial"))
+        if st.get("closed_on") == asof:
+            events.append(dict(ev, kind=st["state"].lower(), R=st.get("R"), note=st.get("note")))
         closed = st.get("closed_on")
         if closed and closed <= asof:
             if closed >= d10(pd.Timestamp(asof) - pd.Timedelta(days=30)):
@@ -768,7 +780,7 @@ def armed_view(mode, asof):
             active.append(row)
     active.sort(key=lambda x: (x["state"] != "IN TRADE", x["armed_on"]), reverse=False)
     hist.sort(key=lambda x: x.get("closed_on") or "", reverse=True)
-    return {"active": active, "watch": watch, "history": hist, "settings": s, "asof": asof, "mode": mode}
+    return {"active": active, "watch": watch, "history": hist, "events": events, "settings": s, "asof": asof, "mode": mode}
 
 
 def chart_payload(ticker, asof):

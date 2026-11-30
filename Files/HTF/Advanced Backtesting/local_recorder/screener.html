@@ -124,7 +124,14 @@
   .sq .sqsub .pat { font-weight:700; }
   .sq .sqchart { margin:0 4px; width:auto !important; }
   .sq .sqchart { width:100%; aspect-ratio:1 / 1; position:relative; }
-  #armedBox > summary, #watchBox > summary, #histBox > summary { font-size:14px; }
+  #armedBox > summary, #watchBox > summary, #histBox > summary, #newsBox > summary, #posBox > summary { font-size:14px; }
+  #news { font-size:12px; margin:4px 0 8px; }
+  #news .ev { display:flex; gap:6px; align-items:flex-start; padding:4px 6px; border-radius:6px; margin-bottom:3px; }
+  #news .ev .ic { width:16px; text-align:center; font-weight:700; }
+  #news .ev .tk { font-weight:600; color:inherit; cursor:pointer; text-decoration:underline dotted; }
+  #news .ev.triggered { background:#e3f2fd; } #news .ev.partial { background:#e8f5e9; }
+  #news .ev.stopped { background:#fdecee; } #news .ev.exited { background:#f3f0fa; } #news .ev.disarmed { background:#f0f1f3; }
+  .sq.flash { outline:2px solid #2962ff; }
   .ac.collapsed .tiles, .ac.collapsed .mini { display:none; }
   .ac.collapsed { padding-bottom:6px; }
   .colbtn { border:0; background:none; padding:0 4px 0 0; font-size:14px; color:var(--fg); cursor:pointer; }
@@ -194,6 +201,8 @@
 <main>
   <div id="grid"></div>
   <aside id="panel">
+    <details id="newsBox" open><summary>What changed <span class="n" id="nNews"></span></summary><div id="news"></div></details>
+    <details id="posBox" open><summary>Positions <span class="n" id="nPos"></span></summary><div id="pos" class="sqgrid"></div></details>
     <details id="armedBox" open><summary>Armed R1 <span class="n" id="nActive"></span><span id="ptfs" style="float:right"><button class="mini-btn" data-ptf="1M">1M</button> <button class="mini-btn" data-ptf="2M">2M</button> <button class="mini-btn" data-ptf="3M">3M</button> <button class="mini-btn" id="resetMini" title="Snap the panel charts back to the selected range">Reset zoom</button></span></summary><div id="active" class="sqgrid"></div></details>
     <details id="watchBox"><summary>Watch only (red flags) <span class="n" id="nWatch"></span></summary><div id="watch" class="sqgrid"></div></details>
     <details id="histBox"><summary>History, last 30 days <span class="n" id="nHist"></span></summary><div id="hist" class="sqgrid"></div></details>
@@ -232,7 +241,7 @@ async function init() {
   S.tf = load("tf", "6M"); S.grid = load("grid", "4x2"); S.tab = URLP.get("tab") || load("tab", "1m_small");
   if (!TABS.some(t => t.key === S.tab)) S.tab = "1m_small";
   S.listsOpen = load("listsOpen", "0") === "1";
-  S.view = URLP.get("view") || (URLP.get("grads") === "1" ? "grads" : load("view", "today"));
+  S.view = URLP.get("view") || (URLP.get("grads") === "1" ? "grads" : "today");     // always opens on Today
   if (!VIEWS.some(v => v[0] === S.view)) S.view = "today";
   $("gridSel").value = S.grid;
   $("tfs").innerHTML = Object.keys(TF).filter(t => !TF[t].panelOnly).map(t => `<button data-tf="${t}">${t}</button>`).join(" ");
@@ -782,7 +791,28 @@ function sqCard(a, kind = "active") {
     (kind === "hist" ? "" : `<button data-dis="${a.id}" title="${kind === "watch" ? "Remove from watch" : "Disarm"}">✕</button>`) + `</span></div>` +
     `<div class="sqsub"><span class="pat">${SHORT_PAT(a.pattern)}</span>` +
     `<span>· R1 ${a.r1_days ?? "–"}d</span>` +
-    `<span style="margin-left:auto">${kind === "hist" ? histNote(a) : a.pct_to_r1 == null ? "" : (a.pct_to_r1 * 100).toFixed(1) + "%"}</span>` + `</div></div><div class="sqchart"></div></div>`;
+    `<span style="margin-left:auto">${kind === "hist" ? histNote(a) : kind === "pos" ? posNote(a) : a.pct_to_r1 == null ? "" : (a.pct_to_r1 * 100).toFixed(1) + "%"}</span>` + `</div></div><div class="sqchart"></div></div>`;
+}
+function posNote(a) {               // open position: open R (estimate) + when it triggered
+  const r = a.open_R == null ? "" : `${a.open_R >= 0 ? "+" : ""}${a.open_R.toFixed(2)}R`;
+  return `${r} · in ${(a.entry_date || "").slice(5)}${a.partial_on ? " · ½" : ""}`;
+}
+// "What changed" on this day: triggers (crossed R1 -> Positions), +20% partials, stops / exits (-> History), disarms
+const EV = {triggered: ["▲", "crossed R1"], partial: ["½", "hit +20% (partial, stop to breakeven)"],
+            stopped: ["✕", "stopped out → History"], exited: ["⇣", "exited → History"], disarmed: ["–", "disarmed → History"]};
+function renderNews(evs) {
+  $("nNews").textContent = evs.length || "";
+  if (!evs.length) { $("news").innerHTML = `<div class="empty">Nothing changed on ${S.date}.</div>`; return; }
+  const by = {};
+  evs.forEach(e => (by[e.kind] = by[e.kind] || []).push(e));
+  $("news").innerHTML = Object.keys(EV).filter(k => by[k]).map(k => {
+    const L = by[k], [ic, txt] = EV[k];
+    const closed = id => evs.find(x => x.id === id && (x.kind === "stopped" || x.kind === "exited"));
+    const tks = L.map(e => `<a class="tk" data-go="${e.id}">${e.ticker}</a>` +
+      (k === "triggered" ? ` <span class="muted">${closed(e.id) ? "→ " + closed(e.id).kind + " same day" : "→ Positions"}</span>` : "") +
+      (e.R != null ? ` <span class="muted">${e.R >= 0 ? "+" : ""}${e.R}R${e.note ? " " + e.note : ""}</span>` : "")).join(", ");
+    return `<div class="ev ${k}"><span class="ic">${ic}</span><span><b>${L.length}</b> ${L.length === 1 ? "ticker" : "tickers"} ${txt}: ${tks}</span></div>`;
+  }).join("");
 }
 function histNote(a) {               // history: the estimated result, or when it was disarmed
   const md = d => d ? d.slice(5, 10) : "";
@@ -808,11 +838,16 @@ function renderPanel() {
   const dist = a => a.pct_to_r1 == null ? Infinity : Math.abs(a.pct_to_r1);
   A.active.sort((x, y) => dist(x) - dist(y));
   A.watch.sort((x, y) => dist(x) - dist(y));
-  const sigOf = L => L.map(a => a.id + ":" + a.r1 + ":" + a.pattern + ":" + (a.R ?? "")).join(",");
+  const pos = A.active.filter(a => a.state === "IN TRADE"), wait = A.active.filter(a => a.state !== "IN TRADE");
+  pos.sort((x, y) => (x.entry_date < y.entry_date ? 1 : -1));
+  $("nActive").textContent = wait.length; $("nPos").textContent = pos.length;
+  renderNews(A.events || []);
+  const sigOf = L => L.map(a => a.id + ":" + a.r1 + ":" + a.pattern + ":" + (a.R ?? "") + ":" + (a.state || "")).join(",");
   const sig = S.date + "|" + sigOf(A.active) + "|" + sigOf(A.watch) + "|" + sigOf(A.history);
   if (sig !== S.panelSig) {
     S.minis.forEach(h => { h.detach(); h.chart.remove(); }); S.minis = [];
-    $("active").innerHTML = A.active.length ? A.active.map(sqCard).join("") :
+    $("pos").innerHTML = pos.map(a => sqCard(a, "pos")).join("") || `<div class="empty" style="grid-column:1 / -1">No open positions.</div>`;
+    $("active").innerHTML = wait.length ? wait.map(a => sqCard(a)).join("") :
       `<div class="empty" style="grid-column:1 / -1">Nothing armed. Double-click a candle on any chart to arm it.</div>`;
     $("watch").innerHTML = A.watch.map(a => sqCard(a, "watch")).join("") || `<div class="empty" style="grid-column:1 / -1">none</div>`;
     $("hist").innerHTML = A.history.map(a => sqCard(a, "hist")).join("") || `<div class="empty" style="grid-column:1 / -1">none</div>`;
@@ -820,6 +855,13 @@ function renderPanel() {
     A.active.concat(A.watch, A.history).forEach(buildMini);
   }
   $("panel").onclick = async e => {
+    const g = e.target.closest("#news [data-go]");
+    if (g) {                          // jump to that ticker's card (opens its section)
+      const c = document.querySelector(`.sq[data-id="${CSS.escape(g.dataset.go)}"]`);
+      if (c) { const d = c.closest("details"); if (d) d.open = true;
+               c.scrollIntoView({block: "center", behavior: "smooth"}); c.classList.add("flash"); setTimeout(() => c.classList.remove("flash"), 1500); }
+      return;
+    }
     const b = e.target.closest("[data-dis]"); if (!b) return;
     const it = A.active.concat(A.watch).find(a => a.id === b.dataset.dis);
     if (it && confirm(`Disarm ${it.ticker}?`)) await disarmNow(it.id, it.ticker, it.status === "watch");

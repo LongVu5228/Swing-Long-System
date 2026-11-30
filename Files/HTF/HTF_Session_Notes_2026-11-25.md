@@ -70,6 +70,12 @@ P123 pull, then the bars update.
   removed from the URL, so a refresh, a restored tab or a bookmark lands on the latest day. The Summary page no longer
   remembers its last day. The server re-checks P123 every 30 min (no API call unless a day is due). An open page checks
   on focus and every 10 min, and jumps to a new scan day if you were on the latest one.
+- **Right panel order (2026-11-30):** What changed, Positions, Armed R1, Watch only, History.
+  - **What changed:** the latest day's events, grouped: crossed R1 (→ Positions, or "stopped same day"), +20% partial,
+    stopped / exited (→ History), and disarmed since that day (live only). Click a ticker to jump to its card.
+  - **Positions:** armed flags in an estimated open trade (IN TRADE), showing open R, entry day and ½ after the partial.
+  - **Armed R1:** now only the flags still waiting for a trigger.
+  - Opening the page always lands on the Today view.
 - **Live vs replay.** The newest P123 day is labelled LIVE and uses `armed_live.json`. Older dates are replay practice
   and use `armed_replay.json`. Tags and drawings are global.
 
