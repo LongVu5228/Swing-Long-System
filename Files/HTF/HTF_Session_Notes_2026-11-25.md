@@ -43,6 +43,13 @@ P123 pull, then the bars update.
 
 - **Views.** Today, Graduates (on that list within the last 63 sessions) and Backlog (older; delisted names dropped). A
   ticker never leaves the screener. A "→ Backlog" button sends a graduate away until it hits a scan again.
+- **Views (2026-11-30):** Today | Graduates (3M) | Today + Grads | Backlog | Summary.
+  - **Today + Grads:** both lists together. A TODAY or GRAD chip on each card says which; Today cards come first. The
+    list tabs, tag filter, search and tagging all work; graduates keep "→ Backlog".
+  - **Summary:** now a view inside the screener, so the right panel stays. It shows the stat strip, R1 touches and the 5
+    flow columns, with ▸ chart dropdowns and per-column "Charts ▸". The tag filter (count shown as kept/total), search,
+    🏷 tagging and the armed/tag chips all apply. The date bar picks the day. The old `/summary` URL redirects to
+    `/screener?view=summary`.
 - **Tabs.** All (unique across the 9 lists), then a "Lists ▸" toggle that folds the 9 1M/3M/6M × Small/Mid/Large tabs.
   Folded, it names the list you're on; the state is remembered (localStorage `listsOpen`). The "All armed" and "Recently
   drawn" tabs were removed on 2026-11-27; the right panel and the Armed tag filter cover them.

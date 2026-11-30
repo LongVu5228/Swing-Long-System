@@ -53,7 +53,39 @@
   .card .hd { display:flex; align-items:center; flex-wrap:wrap; gap:4px 6px; padding:5px 8px; border-bottom:1px solid var(--soft); white-space:nowrap; overflow:hidden; }
   .card .tk { font-weight:700; background:var(--chip); padding:2px 7px; border-radius:4px; color:var(--fg); text-decoration:none; }
   .card .tk:hover { background:#dbe4ff; }
+  .chip.src.today { background:#2962ff; color:#fff; } .chip.src.grad { background:#78909c; color:#fff; }
   /* header filled with the setup color (armed pattern, else your pattern tag), same palette as the right panel */
+  /* ---- Summary view (inside the screener; the right panel stays) */
+  body.sum #gridSel, body.sum #tfs, body.sum #resetAll, body.sum .legend, body.sum .toolbar .hint, body.sum .pager { display:none !important; }
+  #grid.summode { display:flex !important; flex-direction:column; overflow:hidden; padding:0; gap:0; }
+  .sm-top { padding:8px 12px 0; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .sm-stat { border:1px solid var(--line); border-radius:8px; padding:5px 11px; min-width:100px; }
+  .sm-stat b { display:block; font-size:18px; } .sm-stat span { color:var(--muted); font-size:11px; }
+  .sm-thru { color:var(--muted); font-size:12px; margin-left:auto; }
+  .sm-trades { padding:6px 12px; border-bottom:1px solid var(--line); display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .sm-trades .t { border:1px solid var(--line); border-radius:6px; padding:2px 8px; background:#e3ebff; }
+  .sm-trades .t.off { background:#fdecee; }
+  .sm-cols { flex:1; min-height:0; display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:8px; padding:8px 12px; }
+  .sm-col { border:1px solid var(--line); border-radius:8px; display:flex; flex-direction:column; min-height:0; min-width:0; }
+  .sm-col h2 { margin:0; font-size:13px; padding:7px 9px; border-bottom:1px solid var(--line); display:flex; align-items:baseline; gap:5px; }
+  .sm-col h2 .n { color:var(--muted); font-weight:400; }
+  .sm-col h2 .avg { margin-left:auto; font-size:11px; font-weight:700; }
+  .sm-col h2 .ex { font-size:11px; padding:1px 6px; border-radius:4px; font-weight:400; }
+  .sm-col .sub { color:var(--muted); font-size:11px; padding:3px 9px 0; }
+  .sm-col .rows { overflow-y:auto; overflow-x:hidden; padding:4px 5px 8px; }
+  .srow { display:flex; align-items:center; gap:4px; padding:3px 4px; border-radius:5px; white-space:nowrap; overflow:hidden; }
+  .srow:hover { background:var(--soft); } .srow.open { background:var(--soft); }
+  .srow a.stk { font-weight:700; text-decoration:none; color:var(--fg); min-width:46px; }
+  .srow a.stk:hover { color:var(--accent); }
+  .srow .dd { border:0; background:none; padding:0 2px; color:var(--muted); font-size:11px; width:16px; }
+  .srow .badges { display:inline-flex; gap:3px; overflow:hidden; min-width:0; }
+  .srow .f { margin-left:auto; display:flex; gap:5px; align-items:baseline; flex-shrink:0; }
+  .srow .tagbtn { opacity:.35; } .srow:hover .tagbtn { opacity:1; }
+  .spct { font-weight:700; font-size:12px; min-width:46px; text-align:right; }
+  .spct.up { color:var(--green, #089981); } .spct.dn { color:var(--red, #f23645); }
+  .sru { color:var(--muted); font-size:11px; min-width:38px; text-align:right; }
+  .sumchart { height:220px; margin:2px 0 8px; border:1px solid var(--line); border-radius:6px; position:relative; }
+  @media (max-width: 1500px) { .sm-cols { grid-template-columns:repeat(3, minmax(0, 1fr)); overflow:auto; } .sm-col { max-height:440px; } }
   .card .hd.pat { border-radius:5px 5px 0 0; border-bottom-color:transparent; }
   .card .hd.pat .tk { background:rgba(255,255,255,.28); color:inherit; }
   .card .hd.pat .tk:hover { background:rgba(255,255,255,.45); }
@@ -230,7 +262,8 @@ const SPECIAL = new Set(["armed", "drawn"]);     // not tied to Today / Graduate
 
 // view: today = on the list today | grads = on that list in the past ~3 months, not today | backlog = last on it more
 // than ~3 months ago (back to 2005, delisted names dropped). Once a ticker hits a scan it never leaves the screener.
-const VIEWS = [["today", "Today"], ["grads", "Graduates (3M)"], ["backlog", "Backlog"]];
+const VIEWS = [["today", "Today"], ["grads", "Graduates (3M)"], ["both", "Today + Grads"], ["backlog", "Backlog"], ["summary", "Summary"]];
+const LISTVIEWS = ["today", "grads", "backlog"];      // the three real list sets (whereIs / "not here" jumps)
 const S = {dates: [], date: null, data: null, armed: null, tab: "1m_small", tf: "6M", grid: "4x2", page: 0, charts: [],
            cache: new Map(), view: "today", backlog: null, minis: [], panelSig: "", recent: [],
            tags: {vocab: ["UT", "DT", "N/A"], tickers: {}}, filter: new Set(), exclude: new Set(), tagMore: load("tagMore", "1") === "1", filterAll: load("filterAll", "0") === "1"};   // all tags shown in the filter bar by default
@@ -565,14 +598,23 @@ function listFor(k) {
       for (const r of listFor(t.key)) {
         const o = seen.get(r.ticker);
         if (!o) seen.set(r.ticker, r);
+        else if (o.src === "today") continue;
+        else if (r.src === "today") seen.set(r.ticker, r);
         else if (r.last_seen && r.last_seen > o.last_seen) seen.set(r.ticker, {...r, days_on: Math.max(r.days_on, o.days_on)});
       }
     }
     const out = [...seen.values()];
-    if (S.view !== "today") out.sort((a, b) => (b.last_seen || "").localeCompare(a.last_seen || ""));
+    if (S.view === "both") out.sort((a, b) => (a.src === "today" ? 0 : 1) - (b.src === "today" ? 0 : 1) ||
+                                              (b.last_seen || "").localeCompare(a.last_seen || ""));
+    else if (S.view !== "today") out.sort((a, b) => (b.last_seen || "").localeCompare(a.last_seen || ""));
     return out;
   }
   if (S.view === "grads") return S.data.graduates[k] || [];
+  if (S.view === "both") {
+    const td = (S.data.lists[k] || []).map(r => ({...r, src: "today"})), have = new Set(td.map(r => r.ticker));
+    return td.concat((S.data.graduates[k] || []).filter(r => !have.has(r.ticker)).map(r => ({...r, src: "grad"})));
+  }
+  if (S.view === "summary") return [];
   if (S.view === "backlog") return S.backlog ? S.backlog.backlog[k] || [] : [];
   return S.data.lists[k] || [];
 }
@@ -585,6 +627,7 @@ function items() {
 function whereIs(t) {       // every view / tab the ticker is on for this date (for the "not here" message)
   const out = [];
   for (const [v, vl] of VIEWS) {
+    if (!LISTVIEWS.includes(v)) continue;
     if (v === "backlog" && !S.backlog) continue;
     for (const tb of TABS) {
       if (tb.key === "all" || SPECIAL.has(tb.key)) continue;
@@ -608,10 +651,11 @@ function renderTabs() {
   const n = k => (k === "armed" ? (S.armed ? S.armed.active.map(a => a.ticker) : []) : k === "drawn" ? S.recent.map(r => r.ticker)
                   : listFor(k).map(r => r.ticker)).filter(t => passes(t) && qMatch(t)).length;
   const tips = {today: "On the list today", grads: "On that list in the past ~3 months, on no list today",
-                backlog: "Last on that list more than ~3 months ago (delisted names dropped)"};
+                backlog: "Last on that list more than ~3 months ago (delisted names dropped)",
+                both: "Today and Graduates together (a chip on each card says which)",
+                summary: "Per-day summary: who came onto Today, who graduated, who aged into the backlog, R1 touches"};
   const seg = `<span class="seg">${VIEWS.map(([v, lab]) =>
-      `<button data-v="${v}" class="${S.view === v ? "on" : ""}" title="${tips[v]}">${lab}</button>`).join("")}` +
-    `<button data-go="summary" title="Per-day summary: who came onto Today, who graduated, who aged into the backlog, trade events">Summary</button></span>` +
+      `<button data-v="${v}" class="${S.view === v ? "on" : ""}" title="${tips[v]}">${lab}</button>`).join("")}</span>` +
     '<span class="sep"></span>';
   const tabBtn = t => `<button data-k="${t.key}" class="${t.key === S.tab ? "on" : ""}">${t.label}` +
     `<span class="n">${S.data && (S.view !== "backlog" || S.backlog || SPECIAL.has(t.key)) ? n(t.key) : ""}</span></button>`;
@@ -619,10 +663,10 @@ function renderTabs() {
   // the 9 list tabs fold behind one toggle (remembered); folded, the toggle names the list you're on
   const tog = `<button class="lt${cur && !S.listsOpen ? " cur" : ""}" data-lt="1" title="${S.listsOpen ? "Hide" : "Show"} the 1M / 3M / 6M lists">` +
     (S.listsOpen ? "◂ Lists" : `Lists ▸${cur ? " " + cur.label + `<span class="n">${S.data && (S.view !== "backlog" || S.backlog) ? n(cur.key) : ""}</span>` : ""}`) + `</button>`;
-  $("tabs").innerHTML = seg + tabBtn(TABS[0]) + '<span class="sep"></span>' + tog + (S.listsOpen ? lists.map(tabBtn).join("") : "");
+  $("tabs").innerHTML = seg + (S.view === "summary" ? "" :          // summary has no list tabs
+    tabBtn(TABS[0]) + '<span class="sep"></span>' + tog + (S.listsOpen ? lists.map(tabBtn).join("") : ""));
   $("tabs").onclick = async e => {
     const b = e.target.closest("button"); if (!b) return;
-    if (b.dataset.go) { location.href = `/summary?date=${S.date}`; return; }
     if (b.dataset.lt) { S.listsOpen = !S.listsOpen; keep("listsOpen", S.listsOpen ? "1" : "0"); renderTabs(); return; }
     if (b.dataset.v) {
       S.view = b.dataset.v; keep("view", S.view); if (SPECIAL.has(S.tab)) S.tab = "1m_small";
@@ -631,6 +675,110 @@ function renderTabs() {
     S.page = 0; renderTabs(); render();
   };
 }
+// ---------------- Summary view: the day's list movements as 5 flow columns (tags, tag filter and search apply)
+const SUM_COLS = [
+  ["new", "New", "On a Today list for the first time ever"],
+  ["back_grad", "Back from Graduates", "Off the lists within the last 63 sessions, back on Today"],
+  ["back_backlog", "Back from Backlog", "Off the lists for more than 63 sessions (or moved by hand), back on Today"],
+  ["out_grad", "Today → Graduates", "On Today yesterday, on no list today"],
+  ["aged", "Graduates → Backlog", "Last list day fell out of the 63-session window (or you moved it)"],
+];
+const spct = v => v == null ? "–" : (v >= 0 ? "+" : "") + (v * 100).toFixed(1) + "%";
+const scls = v => v == null ? "" : v >= 0 ? "up" : "dn";
+async function renderSummary() {
+  const g = $("grid"), key = S.date + "|" + mode();
+  (S.sumCharts || []).forEach(h => h.chart.remove()); S.sumCharts = [];
+  $("pgInfo").textContent = "";
+  if (!S.sum || S.sum.key !== key) {
+    g.innerHTML = `<div class="empty" style="padding:20px">Loading the summary for ${S.date} …</div>`;
+    let d; try { d = await getJSON(`/api/scr/summary?date=${S.date}&mode=${mode()}`); }
+    catch (e) { g.innerHTML = `<div class="empty" style="padding:20px">Error: ${e.message}</div>`; return; }
+    if (S.view !== "summary" || key !== S.date + "|" + mode()) return;
+    S.sum = {key, d};
+  }
+  const s = S.sum.d, c = s.counts, day = S.date;
+  const keepRow = t => passes(t) && qMatch(t);
+  const stats = [["On Today", c.today], ["New", c.new], ["Back on Today", c.back_grad + c.back_backlog],
+                 ["Today → Grads", c.out_grad], ["Grads → Backlog", c.aged], ["R1 touches", c.trades]];
+  const T = s.groups.trades, off = T.length && T[0].spy_ok === false;
+  const url = t => `/chart?t=${encodeURIComponent(t)}&asof=${S.date}&mode=${mode()}`;
+  g.innerHTML = `<div class="sm-top">` + stats.map(([lab, v]) => `<div class="sm-stat"><b>${v}</b><span>${lab}</span></div>`).join("") +
+    `<span class="sm-thru">${day === s.upto ? "Latest day: follow-up starts tomorrow" : `% since: close ${day} → close ${s.upto}`}` +
+    (filterOn() || S.q ? " · tag filter / search applied" : "") + `</span></div>` +
+    `<div class="sm-trades"><b>R1 touches</b>` + (T.length ? T.map(t =>
+      `<span class="t${t.spy_ok === false ? " off" : ""}"><a href="${url(t.ticker)}" target="_blank" rel="noopener"><b>${t.ticker}</b></a> touched R1 <span class="muted">@ ${fmt.px(t.trigger)}</span></span>`).join("") +
+      (off ? ` <span class="muted">SPY's prior close was below its 200-day: entries OFF, none of these would be traded.</span>` : "")
+      : `<span class="muted">No armed ticker touched R1 this day.</span>`) + `</div>` +
+    `<div class="sm-cols">` + SUM_COLS.map(([k, lab, tip]) => {
+      const all = s.groups[k], rows = all.filter(r => keepRow(r.ticker));
+      const vals = rows.map(r => r.chg).filter(v => v != null);
+      const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+      return `<div class="sm-col"><h2 title="${tip}">${lab} <span class="n">${rows.length}${rows.length !== all.length ? "/" + all.length : ""}</span>` +
+        `<span class="avg spct ${scls(avg)}" title="Average % since ${day}">${avg == null ? "" : "avg " + spct(avg)}</span>` +
+        (rows.length ? `<button class="ex" data-ex="1" title="Open / close every chart in this column">Charts ▸</button>` : "") + `</h2>` +
+        `<div class="sub">${tip}</div><div class="rows">` +
+        (rows.length ? rows.map(r => `<div class="srow" data-t="${r.ticker}" title="${r.last_seen ? "last on a list " + r.last_seen : ""}${r.why ? " · " + r.why : ""}">` +
+          `<button class="dd" title="Show the chart">▸</button><a class="stk" href="${url(r.ticker)}" target="_blank" rel="noopener">${r.ticker}</a>` +
+          (r.lists || []).map(l => { const [w, b] = l.split(" "); return `<span class="chip w${w}">${w} ${b.slice(0, 2)}</span>`; }).join("") +
+          (r.why === "moved by hand" ? `<span class="chip">by hand</span>` : "") +
+          `<span class="badges" data-t="${r.ticker}"></span>` +
+          `<span class="f"><button class="mini-btn tagbtn" data-tag="${r.ticker}" title="Tag ${r.ticker}">🏷</button>` +
+          `<span class="spct ${scls(r.chg)}" title="Close ${day} → close ${r.through || ""}">${spct(r.chg)}</span>` +
+          `<span class="sru" title="Best high since ${day}">${r.runup == null ? "" : "↑" + Math.max(0, r.runup * 100).toFixed(0) + "%"}</span></span></div>`).join("")
+          : `<div class="empty">${all.length ? "none with this filter" : "none"}</div>`) + `</div></div>`;
+    }).join("") + `</div>`;
+  decorate();
+}
+// bars for the summary dropdowns go 3 at a time, top rows first
+const BQ = {run: 0, q: [], cache: new Map()};
+function barsQueued(t, asof) {
+  const k = t + "|" + asof;
+  if (BQ.cache.has(k)) return BQ.cache.get(k);
+  const pr = new Promise((res, rej) => { BQ.q.push({t, asof, res, rej}); bqPump(); });
+  BQ.cache.set(k, pr); pr.catch(() => BQ.cache.delete(k));
+  return pr;
+}
+function bqPump() {
+  while (BQ.run < 3 && BQ.q.length) {
+    const j = BQ.q.shift(); BQ.run++;
+    getJSON(`/api/scr/bars?t=${encodeURIComponent(j.t)}&asof=${j.asof}`).then(j.res, j.rej).finally(() => { BQ.run--; bqPump(); });
+  }
+}
+async function toggleSumChart(row, want) {   // ▸ opens a 3M daily chart under the row, marking the summary day
+  const nx = row.nextElementSibling, isOpen = !!(nx && nx.classList.contains("sumchart"));
+  if (want !== undefined && want === isOpen) return;
+  if (isOpen) {
+    const h = S.sumCharts.find(x => x.box === nx); if (h) { h.chart.remove(); S.sumCharts = S.sumCharts.filter(x => x !== h); }
+    nx.remove(); row.classList.remove("open"); row.querySelector(".dd").textContent = "▸"; return;
+  }
+  const t = row.dataset.t, day = S.date, upto = S.sum.d.upto;
+  const box = document.createElement("div"); box.className = "sumchart"; box.innerHTML = `<div class="empty">loading ${t} …</div>`;
+  row.after(box); row.classList.add("open"); row.querySelector(".dd").textContent = "▾";
+  try {
+    const p = await barsQueued(t, upto);
+    await drawingsLoad([t]);
+    if (!box.isConnected || S.date !== day) return;
+    box.innerHTML = "";
+    const h = buildChart(box, p, "3M", {small: true});
+    h.box = box;
+    const mark = () => { if (h.bars.some(b => b[0] === day)) h.candles.setMarkers([{time: day, position: "belowBar", color: "#2962ff", shape: "arrowUp", text: day.slice(5)}]); };
+    h.after.push(mark); mark();
+    attachDrawings(h, t);
+    enableDblArm(h, t);
+    S.sumCharts.push(h);
+  } catch (e) { box.innerHTML = `<div class="empty">no bars for ${t}</div>`; }
+}
+document.addEventListener("click", e => {
+  if (S.view !== "summary") return;
+  const b = e.target.closest(".srow .dd"); if (b) return toggleSumChart(b.closest(".srow"));
+  const ex = e.target.closest(".sm-col [data-ex]");
+  if (ex) {
+    const rows = [...ex.closest(".sm-col").querySelectorAll(".srow[data-t]")];
+    const open = !rows.every(r => r.classList.contains("open"));
+    rows.forEach(r => toggleSumChart(r, open));
+    ex.textContent = open ? "Charts ▾" : "Charts ▸";
+  }
+});
 function perPage() { const [c, r] = S.grid.split("x").map(Number); return c * r; }
 
 // One scrolling grid (no pages): the grid size sets how many rows fit on one screen. Charts are built only when a card
@@ -649,6 +797,10 @@ function scrollMode() { return (S.view === "today" && S.tab !== "all") || SPECIA
 function render() {
   if (S.obs) S.obs.disconnect();
   S.charts.forEach(unloadChart); S.charts = [];
+  document.body.classList.toggle("sum", S.view === "summary");
+  $("grid").classList.toggle("summode", S.view === "summary");
+  if (S.view === "summary") return renderSummary();
+  (S.sumCharts || []).forEach(h => h.chart.remove()); S.sumCharts = [];
   const [cols, rows] = S.grid.split("x").map(Number);
   const g = $("grid"), scroll = scrollMode();
   g.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
@@ -707,15 +859,16 @@ function header(it) {
   if (S.tab === "drawn") meta = `<span class="when" title="last drawing ${it.drawn.last_drawn.replace("T", " ")}">drawn ${it.drawn.last_drawn.slice(5, 10)} · ${it.drawn.n} line${it.drawn.n === 1 ? "" : "s"}</span>` +
                                 nums(it);
   else if (S.tab === "armed") meta = `<span class="meta">R1 ${fmt.px(it.armed.r1)} · armed ${it.armed.armed_on.slice(5)}</span>` + nums(it.armed);
-  else if (S.view !== "today") meta = `<span class="when" title="last on the list ${it.last_seen}, ${it.days_on} days on it">last ${it.last_seen.slice(2)} · ${it.days_on}d</span>` + nums(it);
+  else if (S.view === "grads" || S.view === "backlog" || (S.view === "both" && it.src === "grad")) meta = `<span class="when" title="last on the list ${it.last_seen}, ${it.days_on} days on it">last ${it.last_seen.slice(2)} · ${it.days_on}d</span>` + nums(it);
   else meta = nums(it);
   // Graduates: send a ticker you don't expect to set up soon to the Backlog (it comes back by itself if it hits a scan
   // again); Backlog: undo for the ones you moved
   let mv = "";
-  if (!SPECIAL.has(S.tab) && S.view === "grads") mv = `<button class="mini-btn mv" data-mv="${it.ticker}" title="Move to Backlog until it hits a scan again">→ Backlog</button>`;
+  if (!SPECIAL.has(S.tab) && (S.view === "grads" || (S.view === "both" && it.src === "grad"))) mv = `<button class="mini-btn mv" data-mv="${it.ticker}" title="Move to Backlog until it hits a scan again">→ Backlog</button>`;
   if (!SPECIAL.has(S.tab) && S.view === "backlog" && S.backlog && S.backlog.moved.includes(it.ticker))
     mv = `<button class="mini-btn mv" data-mv="${it.ticker}" data-undo="1" title="Back to Graduates">↩ Graduates</button>`;
-  return `<a class="tk" href="${url}" target="_blank" rel="noopener">${it.ticker}</a><span class="badges" data-t="${it.ticker}"></span>` + mv + meta;
+  const src = S.view === "both" ? `<span class="chip src ${it.src}" title="${it.src === "today" ? "On a list today" : "Graduate: on a list in the last 63 sessions"}">${it.src === "today" ? "TODAY" : "GRAD"}</span>` : "";
+  return `<a class="tk" href="${url}" target="_blank" rel="noopener">${it.ticker}</a>${src}<span class="badges" data-t="${it.ticker}"></span>` + mv + meta;
 }
 async function loadChart(slot) {
   if (slot.h || slot.loading) return;
