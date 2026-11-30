@@ -53,6 +53,11 @@
   .card .hd { display:flex; align-items:center; flex-wrap:wrap; gap:4px 6px; padding:5px 8px; border-bottom:1px solid var(--soft); white-space:nowrap; overflow:hidden; }
   .card .tk { font-weight:700; background:var(--chip); padding:2px 7px; border-radius:4px; color:var(--fg); text-decoration:none; }
   .card .tk:hover { background:#dbe4ff; }
+  /* header filled with the setup color (armed pattern, else your pattern tag), same palette as the right panel */
+  .card .hd.pat { border-radius:5px 5px 0 0; border-bottom-color:transparent; }
+  .card .hd.pat .tk { background:rgba(255,255,255,.28); color:inherit; }
+  .card .hd.pat .tk:hover { background:rgba(255,255,255,.45); }
+  .card .hd.pat .when, .card .hd.pat .meta { color:inherit; opacity:.85; }
   .card .meta { color:var(--muted); font-size:11px; overflow:hidden; text-overflow:ellipsis; }
   .chip { font-size:10px; font-weight:700; padding:1px 5px; border-radius:3px; background:var(--chip); color:var(--muted); }
   .chip.arm { background:#fce4ec; color:#c2185b; } .chip.watch { background:#fff3e0; color:#e65100; }
@@ -739,6 +744,8 @@ function decorate() {
   });
   document.querySelectorAll(".badges").forEach(el => {     // left side, right after the ticker: ARMED / WATCH, then your tags
     const t = el.dataset.t, a = armedFor(t);
+    const hd = el.closest(".card .hd");
+    if (hd) { const pat = patternOf(t); hd.style.cssText = SQ_PAT[pat] || ""; hd.classList.toggle("pat", !!SQ_PAT[pat]); }
     el.innerHTML = a.map(x => ` <span class="chip ${x.status === "watch" ? "watch" : "arm"} rm" data-rm="${x.id}" data-kind="${x.status}"` +
                  ` title="${x.pattern}, R1 ${fmt.px(x.r1)} -- click to ${x.status === "watch" ? "remove from watch" : "disarm"}">` +
                  `${x.status === "watch" ? "WATCH" : "ARMED"} ${CHIP_PAT(x.pattern)} ✕</span>`).join("") +
@@ -747,6 +754,14 @@ function decorate() {
   S.charts.forEach(drawArmed);
 }
 
+// the setup a grid card's header is colored by: the armed pattern first (watch = red), else your pattern tag
+const TAG_PAT = [["BPF", "Big Perfect Flag"], ["BG", "Big Green Flag"], ["PF", "Perfect HTF"], ["SG", "Green HTF"]];
+function patternOf(t) {
+  const a = armedFor(t), act = a.find(x => x.status !== "watch") || a[0];
+  if (act) return act.pattern;
+  const tg = tagsOf(t), m = TAG_PAT.find(([k]) => tg.includes(k));
+  return m ? m[1] : null;
+}
 function card(a, kind) {
   return `<div class="ac ${kind === "active" && COLLAPSED.has(a.id) ? "collapsed" : ""}" data-id="${a.id}"><div class="txt">${cardText(a, kind)}</div>` +
          (kind === "active" ? `<div class="mini"></div>` : "") + `</div>`;
