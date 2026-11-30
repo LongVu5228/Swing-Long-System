@@ -60,8 +60,8 @@ P123 pull, then the bars update.
   arrows. Charts show SMA10/20 and volume on 3M / 6M / 1Y / 5Y daily / 5Y weekly, with yyyy-mm-dd dates. Each chart
   zooms on its own; "Reset zoom (all)" resets them together.
 - **Grid header colors (2026-11-30):** every grid card header is filled with the setup color, the same palette as the
-  right panel. The armed pattern wins (a watch flag shows red); otherwise your pattern tag is used, in the order
-  BPF > BG > PF > SG. Tickers with neither stay plain.
+  right panel. Your pattern tag wins (BPF > BG > PF > SG), so retagging recolors it; with no pattern tag, the
+  armed pattern is used (a watch flag shows red). The right panel cards follow the same rule. Tickers with neither stay plain.
 - **Card header.** Left: ticker, then the ARMED/WATCH chip with a short pattern name (Big G / Perf / Big Perf / Green),
   then tags. Right: the 1M/3M/6M chips, market cap, ADR % and the 🏷 button.
 - **Tags** (stored in `tags.json`): UT orange, DT light red, BG/SG light green, PF/BPF purple, N/A gray struck-through,

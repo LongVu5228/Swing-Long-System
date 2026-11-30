@@ -558,6 +558,7 @@ function flushTags() {
   if (!S.tagsDirty) return;
   S.tagsDirty = false;
   renderTagFilter(); decorate();
+  if (S.armed) renderPanel();                  // panel card colors follow your pattern tag too
   if (filterOn()) { renderTabs(); render(); }
 }
 function openTagMenu(btn, keepDirty) {
@@ -928,13 +929,13 @@ function decorate() {
   S.charts.forEach(drawArmed);
 }
 
-// the setup a grid card's header is colored by: the armed pattern first (watch = red), else your pattern tag
+// the setup a card's header is colored by: your pattern tag first (so retagging recolors it), else the armed pattern
 const TAG_PAT = [["BPF", "Big Perfect Flag"], ["BG", "Big Green Flag"], ["PF", "Perfect HTF"], ["SG", "Green HTF"]];
 function patternOf(t) {
-  const a = armedFor(t), act = a.find(x => x.status !== "watch") || a[0];
-  if (act) return act.pattern;
   const tg = tagsOf(t), m = TAG_PAT.find(([k]) => tg.includes(k));
-  return m ? m[1] : null;
+  if (m) return m[1];
+  const a = armedFor(t), act = a.find(x => x.status !== "watch") || a[0];
+  return act ? act.pattern : null;
 }
 function card(a, kind) {
   return `<div class="ac ${kind === "active" && COLLAPSED.has(a.id) ? "collapsed" : ""}" data-id="${a.id}"><div class="txt">${cardText(a, kind)}</div>` +
@@ -972,11 +973,11 @@ const SQ_PAT = {"Big Green Flag": "background:#1b5e20;color:#fff", "Green HTF": 
 function sqCard(a, kind = "active") {
   const url = `/chart?t=${encodeURIComponent(a.ticker)}&asof=${S.date}&mode=${mode()}`;
   return `<div class="sq" data-id="${a.id}" title="R1 ${fmt.px(a.r1)} (${a.r1_date}) · ${a.pattern}">` +
-    `<div class="sqtop" style="${SQ_PAT[a.pattern] || "background:#eceff1;color:#434651"}">` +
+    `<div class="sqtop" style="${SQ_PAT[patternOf(a.ticker) || a.pattern] || "background:#eceff1;color:#434651"}">` +
     `<div class="sqhd"><a class="tkr" href="${url}" target="_blank" rel="noopener">${a.ticker}</a>` +
     `<span class="ico"><a href="${url}" target="_blank" rel="noopener" title="Open the full chart">↗</a>` +
     (kind === "hist" ? "" : `<button data-dis="${a.id}" title="${kind === "watch" ? "Remove from watch" : "Disarm"}">✕</button>`) + `</span></div>` +
-    `<div class="sqsub"><span class="pat">${SHORT_PAT(a.pattern)}</span>` +
+    `<div class="sqsub"><span class="pat">${SHORT_PAT(patternOf(a.ticker) || a.pattern)}</span>` +
     `<span>· R1 ${a.r1_days ?? "–"}d</span>` +
     `<span style="margin-left:auto">${kind === "hist" ? histNote(a) : a.crossed_on ? crossNote(a) : kind === "above" ? `+${(-a.pct_to_r1 * 100).toFixed(1)}% above` : a.pct_to_r1 == null ? "" : (a.pct_to_r1 * 100).toFixed(1) + "%"}</span>` + `</div></div><div class="sqchart"></div></div>`;
 }
@@ -1029,7 +1030,7 @@ function renderPanel() {
   below.sort((x, y) => dist(x) - dist(y));
   above.sort((x, y) => dist(x) - dist(y));
   renderNews(A.events || []);
-  const sigOf = L => L.map(a => a.id + ":" + a.r1 + ":" + a.pattern + ":" + (a.crossed_on || "")).join(",");
+  const sigOf = L => L.map(a => a.id + ":" + a.r1 + ":" + (patternOf(a.ticker) || a.pattern) + ":" + (a.crossed_on || "")).join(",");
   const sig = S.date + "|" + sigOf(below) + "|" + sigOf(above) + "|" + sigOf(A.history);
   if (sig !== S.panelSig) {
     S.minis.forEach(h => { h.detach(); h.chart.remove(); }); S.minis = [];
