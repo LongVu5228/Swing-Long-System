@@ -78,7 +78,7 @@
   .srow a.stk { font-weight:700; text-decoration:none; color:var(--fg); min-width:46px; }
   .srow a.stk:hover { color:var(--accent); }
   .srow .dd { border:0; background:none; padding:0 2px; color:var(--muted); font-size:11px; width:16px; }
-  .srow .badges { display:inline-flex; gap:3px; overflow:hidden; min-width:0; }
+  .srow .badges { display:inline-flex; gap:3px; overflow:hidden; min-width:0; flex:0 1 auto; }
   .srow .f { margin-left:auto; display:flex; gap:5px; align-items:baseline; flex-shrink:0; }
   .srow .tagbtn { opacity:.35; } .srow:hover .tagbtn { opacity:1; }
   .spct { font-weight:700; font-size:12px; min-width:46px; text-align:right; }
@@ -776,9 +776,10 @@ async function toggleSumChart(row, want) {   // ▸ opens a 3M daily chart under
     if (!box.isConnected || S.date !== day) return;
     box.innerHTML = "";
     const h = buildChart(box, p, "3M", {small: true});
-    h.box = box;
+    h.box = box; h.ticker = t;
     const mark = () => { if (h.bars.some(b => b[0] === day)) h.candles.setMarkers([{time: day, position: "belowBar", color: "#2962ff", shape: "arrowUp", text: day.slice(5)}]); };
     h.after.push(mark); mark();
+    drawArmed({h, ticker: t});                 // armed R1 (and watch) lines, same as the grid charts
     attachDrawings(h, t);
     enableDblArm(h, t);
     S.sumCharts.push(h);
@@ -927,6 +928,7 @@ function decorate() {
       tagsOf(t).map(x => ` <span class="tag ${x.replace("/", "")}">${x}</span>`).join("");
   });
   S.charts.forEach(drawArmed);
+  (S.sumCharts || []).forEach(h => drawArmed({h, ticker: h.ticker}));
 }
 
 // the setup a card's header is colored by: your pattern tag first (so retagging recolors it), else the armed pattern
