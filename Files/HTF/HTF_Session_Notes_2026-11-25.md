@@ -51,7 +51,7 @@ P123 pull, then the bars update.
     newest), ticker.
   - **Panel sort** (a row under the Armed R1 title): orders Armed R1 and Touched R1. Options: closest to R1, pattern,
     newest R1 candle, newest armed, ADR, market cap, ticker.
-- **Quick filters:** Armed / Unarmed / Untagged / UT / DT check toggles sit left of Tags ▾ and edit the same filter.
+- **Quick filters:** Untagged / Armed / Unarmed / UT / DT check toggles sit left of Tags ▾ and edit the same filter.
   - Turning one on switches the filter to "Must have all", so checked buttons combine with AND.
   - Impossible pairs switch each other off: Armed and Unarmed; Untagged and any real tag.
   - The dropdown is still there for any-of combos and Exclude.

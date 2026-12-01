@@ -551,7 +551,7 @@ function sortBy(rows, list, key) {
   if (!f) return rows;
   return rows.map((r, i) => [f(r), i, r]).sort((x, y) => x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : x[1] - y[1]).map(x => x[2]);
 }
-const QUICK_F = ["Armed", "Unarmed", "Untagged", "UT", "DT"];
+const QUICK_F = ["Untagged", "Armed", "Unarmed", "UT", "DT"];
 // quick buttons are check toggles on the SAME filter as the dropdown; turning one on switches it to "Must have all".
 // Impossible pairs switch each other off: Armed <-> Unarmed, Untagged <-> any real tag.
 function quickToggle(t) {
