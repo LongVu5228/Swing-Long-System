@@ -99,6 +99,9 @@ P123 pull, then the bars update.
     plus disarmed flags. Newest first.
   - **Summary page:** a "R1 crosses" line replaces the old trade events, with the same SPY note.
   - Opening the page always lands on the Today view.
+- **→ Backlog on Today too (2026-12-01):** the "→ Backlog" button is on Today cards as well as graduates. It hides
+  the ticker from Today for that day and puts it in the Backlog. If it hits a scan on a later day, it's back on Today
+  by itself; otherwise it stays in the Backlog. The undo button reads "↩ Today" or "↩ Graduates".
 - **Live vs replay.** The newest P123 day is labelled LIVE and uses `armed_live.json`. Older dates are replay practice
   and use `armed_replay.json`. Tags and drawings are global.
 

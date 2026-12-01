@@ -181,6 +181,11 @@ def _lists_for(day):
                              adr=float(r.adr14), adv=float(r.adv30), bucket=b) for _, r in g.iterrows()]
             for r in out[key]:
                 on.setdefault(r["ticker"], []).append(w.upper())
+    # Today tickers you sent to the backlog on THIS screener day are hidden from Today (2026-12-01). On a later day a
+    # scan hit brings them straight back (the move only covers list days up to the day you moved it).
+    mv_today = {t for t, v in _moved_all().items() if v["asof"] == day and t in on}
+    if mv_today:
+        out = {k: [r for r in v if r["ticker"] not in mv_today] for k, v in out.items()}
     # graduates: on a list in the prior GRAD_SESSIONS sessions (~3 months), on no list today
     pos = TD.searchsorted(pd.Timestamp(day))
     first = d10(TD[max(0, pos - GRAD_SESSIONS)].date())
@@ -290,7 +295,7 @@ def backlog_for(day):
     h = a[a.date < first]
     h = h[~h.ticker.isin(recent)]
     if moved:                                   # graduates you sent to the backlog: all their past appearances
-        h = pd.concat([h[~h.ticker.isin(moved)], a[(a.date < day) & a.ticker.isin(moved)]])
+        h = pd.concat([h[~h.ticker.isin(moved)], a[(a.date <= day) & a.ticker.isin(moved)]])   # <= day: moved off Today
     h = h[~h.ticker.map(lambda t: _gone(t, day))]
     lists, badges = _past_lists(h)
     return {"date": day, "backlog": lists, "bbadges": badges, "before": first, "moved": sorted(moved)}

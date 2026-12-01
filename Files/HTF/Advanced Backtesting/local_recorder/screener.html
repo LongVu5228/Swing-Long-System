@@ -938,9 +938,11 @@ function header(it) {
   // Graduates: send a ticker you don't expect to set up soon to the Backlog (it comes back by itself if it hits a scan
   // again); Backlog: undo for the ones you moved
   let mv = "";
-  if (!SPECIAL.has(S.tab) && (S.view === "grads" || (S.view === "both" && it.src === "grad"))) mv = `<button class="mini-btn mv" data-mv="${it.ticker}" title="Move to Backlog until it hits a scan again">→ Backlog</button>`;
+  if (!SPECIAL.has(S.tab) && ["today", "grads", "both"].includes(S.view))
+    mv = `<button class="mini-btn mv" data-mv="${it.ticker}" title="${S.view === "today" || it.src === "today"
+      ? "Move to Backlog for today: if it's on a list again tomorrow, it's back on Today" : "Move to Backlog until it hits a scan again"}">→ Backlog</button>`;
   if (!SPECIAL.has(S.tab) && S.view === "backlog" && S.backlog && S.backlog.moved.includes(it.ticker))
-    mv = `<button class="mini-btn mv" data-mv="${it.ticker}" data-undo="1" title="Back to Graduates">↩ Graduates</button>`;
+    mv = `<button class="mini-btn mv" data-mv="${it.ticker}" data-undo="1" title="Undo the move">↩ ${S.data && S.data.badges[it.ticker] ? "Today" : "Graduates"}</button>`;
   const src = S.view === "both" ? `<span class="chip src ${it.src}" title="${it.src === "today" ? "On a list today" : "Graduate: on a list in the last 63 sessions"}">${it.src === "today" ? "TODAY" : "GRAD"}</span>` : "";
   return `<a class="tk" href="${url}" target="_blank" rel="noopener">${it.ticker}</a>${src}<span class="badges" data-t="${it.ticker}"></span>` + mv + meta;
 }
