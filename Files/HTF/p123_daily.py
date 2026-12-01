@@ -51,6 +51,30 @@ def missing_days():
     return out
 
 
+def _drop_stale_days(new, old):
+    """P123 answers a not-yet-loaded day with the previous day's values (checked 2026-11-30 20:40 ET: 11-30 came back
+    99.8-100% identical to 11-27). Keep a pulled day only if it really differs from the day before it; a stale day is
+    skipped (not saved), so the next run pulls it again once P123 has loaded it."""
+    new = new.copy()
+    new["date"] = new.date.astype(str).str[:10]
+    prev_all = pd.concat([old.assign(date=old.date.astype(str).str[:10]), new], ignore_index=True) if len(old) else new
+    keep = []
+    for d in sorted(new.date.unique()):
+        prev_days = sorted(x for x in prev_all.date.unique() if x < d)
+        if not prev_days:
+            keep.append(d); continue
+        a = new[new.date == d].set_index("ticker")
+        b = prev_all[prev_all.date == prev_days[-1]].drop_duplicates("ticker", keep="last").set_index("ticker")
+        both = a.index.intersection(b.index)
+        cols = [c for c in ("ret_1m", "adr14", "sma10_rising_diff") if c in a.columns]
+        same = min((a.loc[both, c].round(4) == b.loc[both, c].round(4)).mean() for c in cols) if len(both) and cols else 0
+        if same >= 0.95:
+            print(f"P123: {d} is identical to {prev_days[-1]} for {same:.0%} of tickers -> not loaded yet, skipped")
+        else:
+            keep.append(d)
+    return new[new.date.isin(keep)]
+
+
 def pull(dry=False, verbose=True):
     todo = missing_days()
     if not todo:
@@ -74,6 +98,9 @@ def pull(dry=False, verbose=True):
             continue
         p = scan.raw_path(y)
         old = pd.read_parquet(p) if os.path.exists(p) else pd.DataFrame(columns=new.columns)
+        new = _drop_stale_days(new, old)
+        if new.empty:
+            continue
         both = pd.concat([old, new], ignore_index=True)
         both["date"] = both.date.astype(str).str[:10]
         both = both.drop_duplicates(["date", "ticker"], keep="last").sort_values(["date", "ticker"])
