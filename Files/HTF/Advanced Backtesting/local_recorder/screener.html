@@ -116,6 +116,10 @@
   .tagfilter { margin-left:auto; position:relative; display:flex; gap:4px; align-items:center; color:var(--muted); font-size:12px; }
   .tagfilter #fBtn { padding:3px 10px; font-size:12px; border-radius:12px; max-width:340px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .tagfilter #fBtn.on { background:#131722; color:#fff; border-color:#131722; }
+  .sortsel { font:inherit; font-size:12px; padding:3px 6px; border:1px solid var(--line); border-radius:12px; background:#fff; color:var(--fg); cursor:pointer; }
+  #sortSel { flex:0 0 auto; width:auto; max-width:200px; }
+  .psort { display:flex; align-items:center; gap:6px; color:var(--muted); font-size:11px; margin:2px 0 6px; }
+  #psortSel { padding:1px 6px; font-size:11px; border-radius:6px; }
   .tagfilter .qf { padding:3px 9px; font-size:12px; border-radius:12px; font-weight:600; }
   .tagfilter .qf[data-qf="UT"] { color:#b35c00; } .tagfilter .qf[data-qf="DT"] { color:#c62828; }
   .tagfilter .qf.on { background:#131722; color:#fff; border-color:#131722; }
@@ -244,13 +248,14 @@
   <span class="legend"><span><i style="background:#2962ff"></i>SMA 10</span><span><i style="background:#ff9800"></i>SMA 20</span></span>
   <span class="hint">Double-click a candle = arm with its high as R1 · Draw: Alt+T trendline · Alt+H horizontal · Del removes the line under the cursor · Esc cancels</span>
   <div class="tagfilter" id="tagFilter"></div>
+  <select id="sortSel" class="sortsel" title="Sort the grid (every view, and the Summary columns)"></select>
   <div class="pager"><button id="pgPrev">‹</button><span id="pgInfo"></span><button id="pgNext">›</button></div>
 </div>
 <main>
   <div id="grid"></div>
   <aside id="panel">
     <details id="newsBox" open><summary>What changed <span class="n" id="nNews"></span></summary><div id="news"></div></details>
-    <details id="armedBox" open><summary>Armed R1 <span class="n" id="nActive"></span><span id="ptfs" style="float:right"><button class="mini-btn" data-ptf="1M">1M</button> <button class="mini-btn" data-ptf="2M">2M</button> <button class="mini-btn" data-ptf="3M">3M</button> <button class="mini-btn" id="resetMini" title="Snap the panel charts back to the selected range">Reset zoom</button></span></summary><div id="active" class="sqgrid"></div></details>
+    <details id="armedBox" open><summary>Armed R1 <span class="n" id="nActive"></span><span id="ptfs" style="float:right"><button class="mini-btn" data-ptf="1M">1M</button> <button class="mini-btn" data-ptf="2M">2M</button> <button class="mini-btn" data-ptf="3M">3M</button> <button class="mini-btn" id="resetMini" title="Snap the panel charts back to the selected range">Reset zoom</button></span></summary><div class="psort">Sort <select id="psortSel" class="sortsel" title="Sort Armed R1 and Touched R1"></select></div><div id="active" class="sqgrid"></div></details>
     <details id="aboveBox" open><summary>Touched R1 <span class="n" id="nAbove"></span></summary><div id="above" class="sqgrid"></div></details>
     <details id="histBox"><summary>History, last 30 days <span class="n" id="nHist"></span></summary><div id="hist" class="sqgrid"></div></details>
     <div class="note">Price only, no simulated trades: "touched" = a high reached R1 + 1¢. Real positions will come
@@ -314,6 +319,13 @@ async function init() {
   $("gridSel").onchange = () => { S.grid = $("gridSel").value; keep("grid", S.grid); S.page = 0; render(); };
   $("resetAll").onclick = () => { S.charts.forEach(c => c.h && c.h.reset()); };
   $("resetMini").onclick = e => { e.preventDefault(); e.stopPropagation(); S.minis.forEach(h => h.reset()); };
+  S.sort = load("sort", "default"); if (!GRID_SORTS.some(x => x[0] === S.sort)) S.sort = "default";
+  S.psort = load("psort", "near"); if (!PANEL_SORTS.some(x => x[0] === S.psort)) S.psort = "near";
+  $("sortSel").innerHTML = GRID_SORTS.map(([k, lab]) => `<option value="${k}">${lab}</option>`).join("");
+  $("psortSel").innerHTML = PANEL_SORTS.map(([k, lab]) => `<option value="${k}">${lab}</option>`).join("");
+  $("sortSel").value = S.sort; $("psortSel").value = S.psort;
+  $("sortSel").onchange = () => { S.sort = $("sortSel").value; keep("sort", S.sort); S.page = 0; render(); };
+  $("psortSel").onchange = () => { S.psort = $("psortSel").value; keep("psort", S.psort); if (S.armed) renderPanel(); };
   S.ptf = load("ptf", "1M"); if (!["1M", "2M", "3M"].includes(S.ptf)) S.ptf = "1M";
   const markPTF = () => document.querySelectorAll("#ptfs [data-ptf]").forEach(b => b.classList.toggle("on", b.dataset.ptf === S.ptf));
   markPTF();
@@ -507,6 +519,37 @@ function filterLabel() {
   const inc = S.filter.size ? [...S.filter].join(S.filterAll ? " + " : " / ") : "any";
   return "Tags: " + inc + (S.exclude.size ? " − not " + [...S.exclude].join(", ") : "") + " ▾";
 }
+// ---- sorting: one choice for the grid (every view + Summary columns), a separate one for the panel's Armed / Touched R1
+const PAT_RANK = {"Big Perfect Flag": 0, "Big Green Flag": 1, "Perfect HTF": 2, "Green HTF": 3, "Big Red Flag": 4, "Red HTF": 5};
+const adrPct = a => a == null ? null : (a < 1 ? a * 100 : a);
+const armedRow = t => S.armed ? S.armed.active.find(a => a.ticker === t) : null;
+const num = (v, desc) => v == null || isNaN(v) ? Infinity : (desc ? -v : v);      // missing values always sort last
+const GRID_SORTS = [
+  ["default", "Sort: list order", null],
+  ["ret", "Return (high → low)", r => num(r.ret ?? r.chg, true)],
+  ["adr", "ADR (high → low)", r => num(adrPct(r.adr), true)],
+  ["capd", "Market cap (high → low)", r => num(r.mktcap, true)],
+  ["capa", "Market cap (low → high)", r => num(r.mktcap, false)],
+  ["pattern", "Pattern (Big Perf → Green)", r => PAT_RANK[patternOf(r.ticker)] ?? 9],
+  ["r1", "Closest to R1 (armed first)", r => { const a = armedRow(r.ticker); return a && a.pct_to_r1 != null ? Math.abs(a.pct_to_r1) : Infinity; }],
+  ["recent", "Last on a list (newest)", r => r.last_seen ? -Date.parse(r.last_seen)        // on a list today = newest
+                                            : (r.src === "today" || S.view === "today" ? -Date.parse(S.date) : Infinity)],
+  ["ticker", "Ticker (A → Z)", r => r.ticker],
+];
+const PANEL_SORTS = [
+  ["near", "Closest to R1", a => a.pct_to_r1 == null ? Infinity : Math.abs(a.pct_to_r1)],
+  ["pattern", "Pattern", a => PAT_RANK[patternOf(a.ticker) || a.pattern] ?? 9],
+  ["r1new", "Newest R1 candle", a => a.r1_days ?? Infinity],
+  ["armednew", "Newest armed", a => -Date.parse(a.armed_on || 0)],
+  ["adr", "ADR (high → low)", a => num(adrPct(a.adr), true)],
+  ["cap", "Market cap (high → low)", a => num(a.mktcap, true)],
+  ["ticker", "Ticker (A → Z)", a => a.ticker],
+];
+function sortBy(rows, list, key) {
+  const f = (list.find(x => x[0] === key) || [])[2];
+  if (!f) return rows;
+  return rows.map((r, i) => [f(r), i, r]).sort((x, y) => x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : x[1] - y[1]).map(x => x[2]);
+}
 const QUICK_F = ["Armed", "Untagged", "UT", "DT"];   // Unarmed stays in the Tags ▾ dropdown
 function renderTagFilter() {
   const open = !!$("fMenu");
@@ -638,7 +681,7 @@ function qMatch(t) { return !S.q || t.startsWith(S.q); }
 function items() {
   let r = itemsRaw().filter(x => passes(x.ticker));
   if (S.q) { const ex = r.filter(x => x.ticker === S.q); r = ex.length ? ex : r.filter(x => x.ticker.startsWith(S.q)); }
-  return r;
+  return sortBy(r, GRID_SORTS, S.sort);
 }
 function whereIs(t) {       // every view / tab the ticker is on for this date (for the "not here" message)
   const out = [];
@@ -726,7 +769,7 @@ async function renderSummary() {
       (off ? ` <span class="muted">SPY's prior close was below its 200-day: entries OFF, none of these would be traded.</span>` : "")
       : `<span class="muted">No armed ticker touched R1 this day.</span>`) + `</div>` +
     `<div class="sm-cols">` + SUM_COLS.map(([k, lab, tip]) => {
-      const all = s.groups[k], rows = all.filter(r => keepRow(r.ticker));
+      const all = s.groups[k], rows = sortBy(all.filter(r => keepRow(r.ticker)), GRID_SORTS, S.sort);
       const vals = rows.map(r => r.chg).filter(v => v != null);
       const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
       return `<div class="sm-col"><h2 title="${tip}">${lab} <span class="n">${rows.length}${rows.length !== all.length ? "/" + all.length : ""}</span>` +
@@ -1029,11 +1072,12 @@ function renderPanel() {
   // so zoom and drawings-in-progress survive the refresh that runs every time the window regains focus
   // closest to R1 first (by |distance| from the last close; no price yet -> bottom)
   const dist = a => a.pct_to_r1 == null ? Infinity : Math.abs(a.pct_to_r1);
-  below.sort((x, y) => dist(x) - dist(y));
-  above.sort((x, y) => dist(x) - dist(y));
+  const ps = S.psort || "near";
+  below.splice(0, below.length, ...sortBy(below, PANEL_SORTS, ps));
+  above.splice(0, above.length, ...sortBy(above, PANEL_SORTS, ps));
   renderNews(A.events || []);
   const sigOf = L => L.map(a => a.id + ":" + a.r1 + ":" + (patternOf(a.ticker) || a.pattern) + ":" + (a.crossed_on || "")).join(",");
-  const sig = S.date + "|" + sigOf(below) + "|" + sigOf(above) + "|" + sigOf(A.history);
+  const sig = S.date + "|" + ps + "|" + sigOf(below) + "|" + sigOf(above) + "|" + sigOf(A.history);
   if (sig !== S.panelSig) {
     S.minis.forEach(h => { h.detach(); h.chart.remove(); }); S.minis = [];
     $("active").innerHTML = below.length ? below.map(a => sqCard(a)).join("") :
