@@ -92,10 +92,11 @@ P123 pull, then the bars update.
     ticker to jump to its card.
   - **Armed R1:** every armed flag. Crossed ones show "✓ mm-dd ±x%" (the close vs the trigger) instead of the distance
     to R1.
-  - **Touched R1:** armed flags whose high reached R1 + 1¢ at any point since arming (or that are above it now). They
-    stay there even if the price falls back below. This replaced the "Watch only (red flags)" section (red-flag watch
-    items are no longer shown in the panel). The feed and the Summary page say "touched R1" too.
-  - **History:** disarmed flags only.
+  - **Touched R1:** armed flags that touched R1 + 1¢ on the day shown (or that are above R1 with no touch since
+    arming). This replaced the "Watch only (red flags)" section (red-flag watch items are no longer shown in the panel).
+    The feed and the Summary page say "touched R1" too.
+  - **History (last 30 days):** flags that touched on an EARLIER day ("✓ mm-dd ±x%"; still armed, ✕ disarms them),
+    plus disarmed flags. Newest first.
   - **Summary page:** a "R1 crosses" line replaces the old trade events, with the same SPY note.
   - Opening the page always lands on the Today view.
 - **Live vs replay.** The newest P123 day is labelled LIVE and uses `armed_live.json`. Older dates are replay practice

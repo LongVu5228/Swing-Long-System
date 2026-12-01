@@ -1038,7 +1038,7 @@ function sqCard(a, kind = "active") {
     `<span class="sqtags">${tagsOf(a.ticker).filter(x => !TAG_PAT.some(([k]) => k === x)).map(x => `<span class="tag ${x.replace("/", "")}">${x}</span>`).join("")}</span>` +
     `<span class="ico"><button class="tagbtn" data-tag="${a.ticker}" title="Tags: ${tagsOf(a.ticker).join(", ") || "none"}">🏷</button>` +
     `<a href="${url}" target="_blank" rel="noopener" title="Open the full chart">↗</a>` +
-    (kind === "hist" ? "" : `<button data-dis="${a.id}" title="${kind === "watch" ? "Remove from watch" : "Disarm"}">✕</button>`) + `</span></div>` +
+    (kind === "hist" && a.status !== "armed" ? "" : `<button data-dis="${a.id}" title="${kind === "watch" ? "Remove from watch" : "Disarm"}">✕</button>`) + `</span></div>` +
     `<div class="sqsub"><span class="pat">${SHORT_PAT(patternOf(a.ticker) || a.pattern)}</span>` +
     `<span>· R1 ${a.r1_days ?? "–"}d</span>` +
     `<span style="margin-left:auto">${kind === "hist" ? histNote(a) : a.crossed_on ? crossNote(a) : kind === "above" ? `+${(-a.pct_to_r1 * 100).toFixed(1)}% above` : a.pct_to_r1 == null ? "" : (a.pct_to_r1 * 100).toFixed(1) + "%"}</span>` + `</div></div><div class="sqchart"></div></div>`;
@@ -1064,8 +1064,10 @@ function renderNews(evs) {
     return `<div class="ev ${k}"><span class="ic">${ic}</span><span><b>${L.length}</b> ${L.length === 1 ? "ticker" : "tickers"} ${txt}${note}: ${tks}</span></div>`;
   }).join("");
 }
-function histNote(a) {               // history: the estimated result, or when it was disarmed
+function histDate(a) { return a.status === "armed" ? a.crossed_on : (a.updated || "").slice(0, 10); }
+function histNote(a) {               // history: when it touched R1 (still armed) or when it was disarmed
   const md = d => d ? d.slice(5, 10) : "";
+  if (a.status === "armed" && a.crossed_on) return crossNote(a);
   return `disarmed ${md(a.updated)}`;
 }
 async function disarmNow(id, ticker, watch) {
@@ -1082,9 +1084,15 @@ function renderPanel() {
   const A = S.armed;
   // Armed R1 = not touched yet; "Touched R1" = a high reached R1 + 1¢ since arming (or the close is above it now).
   // Price only, no trades. Red-flag watch items are no longer shown in the panel (removed 2026-11-30).
-  const isAbove = a => !!a.crossed_on || (a.pct_to_r1 != null && a.pct_to_r1 < 0);
-  const above = A.active.filter(isAbove), below = A.active.filter(a => !isAbove(a));
-  $("nActive").textContent = below.length; $("nAbove").textContent = above.length; $("nHist").textContent = A.history.length;
+  // Touched R1 = touched on THIS day (or above R1 without a touch since arming); a touch on an earlier day moves the
+  // flag to History (still armed until you disarm it; ✕ there disarms). History keeps 30 days.
+  const cut30 = new Date(Date.parse(S.date) - 30 * 864e5).toISOString().slice(0, 10);
+  const oldTouch = a => !!a.crossed_on && a.crossed_on < S.date;
+  const isAbove = a => !oldTouch(a) && (a.crossed_on === S.date || (a.pct_to_r1 != null && a.pct_to_r1 < 0));
+  const above = A.active.filter(isAbove), below = A.active.filter(a => !isAbove(a) && !oldTouch(a));
+  const hist = A.active.filter(a => oldTouch(a) && a.crossed_on >= cut30).concat(A.history)
+    .sort((x, y) => (histDate(y) || "").localeCompare(histDate(x) || ""));
+  $("nActive").textContent = below.length; $("nAbove").textContent = above.length; $("nHist").textContent = hist.length;
   // mini charts are rebuilt only when the set of armed flags (or the date) changes; otherwise just the text refreshes,
   // so zoom and drawings-in-progress survive the refresh that runs every time the window regains focus
   // closest to R1 first (by |distance| from the last close; no price yet -> bottom)
@@ -1094,15 +1102,15 @@ function renderPanel() {
   above.splice(0, above.length, ...sortBy(above, PANEL_SORTS, ps));
   renderNews(A.events || []);
   const sigOf = L => L.map(a => a.id + ":" + a.r1 + ":" + (patternOf(a.ticker) || a.pattern) + ":" + (a.crossed_on || "") + ":" + tagsOf(a.ticker).join("/")).join(",");
-  const sig = S.date + "|" + ps + "|" + sigOf(below) + "|" + sigOf(above) + "|" + sigOf(A.history);
+  const sig = S.date + "|" + ps + "|" + sigOf(below) + "|" + sigOf(above) + "|" + sigOf(hist);
   if (sig !== S.panelSig) {
     S.minis.forEach(h => { h.detach(); h.chart.remove(); }); S.minis = [];
     $("active").innerHTML = below.length ? below.map(a => sqCard(a)).join("") :
       `<div class="empty" style="grid-column:1 / -1">${A.active.length ? "Every armed ticker has touched its R1." : "Nothing armed. Double-click a candle on any chart to arm it."}</div>`;
     $("above").innerHTML = above.map(a => sqCard(a, "above")).join("") || `<div class="empty" style="grid-column:1 / -1">No armed ticker has touched its R1 yet.</div>`;
-    $("hist").innerHTML = A.history.map(a => sqCard(a, "hist")).join("") || `<div class="empty" style="grid-column:1 / -1">none</div>`;
+    $("hist").innerHTML = hist.map(a => sqCard(a, "hist")).join("") || `<div class="empty" style="grid-column:1 / -1">none</div>`;
     S.panelSig = sig;
-    below.concat(above, A.history).forEach(buildMini);
+    below.concat(above, hist).forEach(buildMini);
   }
   $("panel").onclick = async e => {
     const g = e.target.closest("#news [data-go]");
