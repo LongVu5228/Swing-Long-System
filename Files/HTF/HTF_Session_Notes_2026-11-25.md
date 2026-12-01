@@ -45,7 +45,7 @@ P123 pull, then the bars update.
   ticker never leaves the screener. A "→ Backlog" button sends a graduate away until it hits a scan again.
 - **Views (2026-11-30):** Today + Grads | Today | Graduates (3M) | Backlog | Summary. Every open starts fresh:
   Today + Grads view, All tab, no tag filter (the filter is not remembered across reloads).
-- **Quick filters:** Armed / Unarmed / UT / DT buttons sit left of Tags ▾. One click sets exactly that filter (it
+- **Quick filters:** Armed / Untagged / UT / DT buttons sit left of Tags ▾. One click sets exactly that filter (it
   replaces the dropdown's choice); click it again to clear. Use the dropdown for combinations.
   - **Today + Grads:** both lists together. A TODAY or GRAD chip on each card says which; Today cards come first. The
     list tabs, tag filter, search and tagging all work; graduates keep "→ Backlog".

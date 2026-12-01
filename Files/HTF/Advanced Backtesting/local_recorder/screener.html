@@ -507,7 +507,7 @@ function filterLabel() {
   const inc = S.filter.size ? [...S.filter].join(S.filterAll ? " + " : " / ") : "any";
   return "Tags: " + inc + (S.exclude.size ? " − not " + [...S.exclude].join(", ") : "") + " ▾";
 }
-const QUICK_F = ["Armed", "Unarmed", "UT", "DT"];
+const QUICK_F = ["Armed", "Untagged", "UT", "DT"];   // Unarmed stays in the Tags ▾ dropdown
 function renderTagFilter() {
   const open = !!$("fMenu");
   const tip = !filterOn() ? "Filter the grid by tags" :
