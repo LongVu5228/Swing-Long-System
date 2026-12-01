@@ -653,6 +653,12 @@ def arm(mode, body):
         items = _load(mode)
         it = next((x for x in items if x["id"] == body.get("id")), None) if body.get("id") else None
         if it is None:
+            # one live flag per ticker (2026-12-01: VOR got armed twice): arming a ticker that is already armed /
+            # watched updates that flag instead of adding a second one. A new R1 restarts it from this day.
+            it = next((x for x in items if x["ticker"] == body["ticker"] and x.get("status") in ("armed", "watch")), None)
+            if it is not None and (round(float(body["r1"]), 4) != it.get("r1") or body["r1_date"] != it.get("r1_date")):
+                it["armed_on"] = body["asof"]
+        if it is None:
             it = {"id": f"{body['ticker']}-{body['asof']}-{datetime.now():%H%M%S}", "ticker": body["ticker"],
                   "armed_on": body["asof"], "created": datetime.now().isoformat(timespec="seconds")}
             items.append(it)
