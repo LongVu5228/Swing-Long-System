@@ -521,7 +521,7 @@ function filterLabel() {
   return "Tags: " + inc + (S.exclude.size ? " − not " + [...S.exclude].join(", ") : "") + " ▾";
 }
 // ---- sorting: one choice for the grid (every view + Summary columns), a separate one for the panel's Armed / Touched R1
-const PAT_RANK = {"Big Perfect Flag": 0, "Big Green Flag": 1, "Perfect HTF": 2, "Green HTF": 3, "Big Red Flag": 4, "Red HTF": 5};
+const PAT_RANK = {"Perfect HTF": 0, "Green HTF": 1, "Big Green Flag": 2, "Big Perfect Flag": 3, "Red HTF": 4, "Big Red Flag": 5};   // user's order 2026-12-01
 const adrPct = a => a == null ? null : (a < 1 ? a * 100 : a);
 const armedRow = t => S.armed ? S.armed.active.find(a => a.ticker === t) : null;
 const num = (v, desc) => v == null || isNaN(v) ? Infinity : (desc ? -v : v);      // missing values always sort last
@@ -531,7 +531,7 @@ const GRID_SORTS = [
   ["adr", "ADR (high → low)", r => num(adrPct(r.adr), true)],
   ["capd", "Market cap (high → low)", r => num(r.mktcap, true)],
   ["capa", "Market cap (low → high)", r => num(r.mktcap, false)],
-  ["pattern", "Pattern (Big Perf → Green)", r => PAT_RANK[patternOf(r.ticker)] ?? 9],
+  ["pattern", "Pattern (Perf → Green → Big G → Big Perf)", r => PAT_RANK[patternOf(r.ticker)] ?? 9],
   ["r1", "Closest to R1 (armed first)", r => { const a = armedRow(r.ticker); return a && a.pct_to_r1 != null ? Math.abs(a.pct_to_r1) : Infinity; }],
   ["recent", "Last on a list (newest)", r => r.last_seen ? -Date.parse(r.last_seen)        // on a list today = newest
                                             : (r.src === "today" || S.view === "today" ? -Date.parse(S.date) : Infinity)],

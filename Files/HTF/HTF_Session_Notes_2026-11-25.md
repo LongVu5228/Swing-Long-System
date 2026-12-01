@@ -47,7 +47,7 @@ P123 pull, then the bars update.
   Today + Grads view, All tab, no tag filter (the filter is not remembered across reloads).
 - **Sorting (2026-11-30):** both choices are remembered across reloads.
   - **Grid sort** (top right): applies to every view and to the Summary columns. Options: list order, return, ADR,
-    market cap (either direction), pattern, closest to R1 (armed first), last on a list (newest; Today counts as
+    market cap (either direction), pattern (Perfect → Green → Big Green → Big Perfect), closest to R1 (armed first), last on a list (newest; Today counts as
     newest), ticker.
   - **Panel sort** (a row under the Armed R1 title): orders Armed R1 and Touched R1. Options: closest to R1, pattern,
     newest R1 candle, newest armed, ADR, market cap, ticker.
