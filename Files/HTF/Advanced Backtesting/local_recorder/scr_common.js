@@ -164,7 +164,8 @@ function buildChart(el, payload, tf, opts = {}) {
 // {type:"hline", price}.
 // sel: the drawing you clicked on {h, i} -- shown thicker with its end points, Delete removes it (like TradingView)
 const DRAW = {store: new Map(), handles: new Set(), active: null, mode: null, first: null, lastDraw: 0, sel: null, drag: null};
-const DRAW_COLOR = "#2962ff";
+const DRAW_COLOR = "#2962ff";        // horizontal lines
+const TREND_COLOR = "#9e9e9e";       // trendlines: gray (2026-11-30)
 
 async function drawingsLoad(tickers, force = false) {
   const need = [...new Set(tickers)].filter(t => force || !DRAW.store.has(t));
@@ -219,7 +220,7 @@ function drawCancel() {
 // attach drawing support to a buildChart handle for one ticker; call h.detach() before chart.remove()
 function attachDrawings(h, ticker) {
   h.ticker = ticker; h.dseries = []; h.dlines = []; h.mouse = null;
-  h.tmp = h.chart.addLineSeries({color: DRAW_COLOR, lineWidth: 1, lineStyle: 2, lastValueVisible: false,
+  h.tmp = h.chart.addLineSeries({color: TREND_COLOR, lineWidth: 2, lineStyle: 2, lastValueVisible: false,
                                  priceLineVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: () => null});
   DRAW.handles.add(h);
   h.el.addEventListener("mouseenter", () => { if (!DRAW.mode) DRAW.active = h; });
@@ -255,7 +256,7 @@ function attachDrawings(h, ticker) {
       } else if (d.type === "trend") {
         const ta = mapT(d.a[0]), tb = mapT(d.b[0]);
         if (!ta || !tb || ta === tb) return;             // outside this chart's dates (e.g. a later replay date)
-        const s = h.chart.addLineSeries({color: DRAW_COLOR, lineWidth: sel ? 3 : 2, lastValueVisible: false,
+        const s = h.chart.addLineSeries({color: TREND_COLOR, lineWidth: sel ? 4 : 3, lastValueVisible: false,
                                          priceLineVisible: false, crosshairMarkerVisible: false,
                                          pointMarkersVisible: sel, pointMarkersRadius: 4, autoscaleInfoProvider: () => null});
         s.setData(seg([ta, d.a[1]], [tb, d.b[1]]));
