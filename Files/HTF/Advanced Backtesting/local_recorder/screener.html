@@ -354,8 +354,7 @@ async function init() {
   $("tagFilter").addEventListener("click", e => {
     const q = e.target.closest("[data-qf]");
     if (q) {
-      const t = q.dataset.qf, on = S.filter.size === 1 && !S.exclude.size && S.filter.has(t);
-      S.filter = new Set(on ? [] : [t]); S.exclude.clear(); saveFilter();
+      quickToggle(q.dataset.qf); saveFilter();
       if ($("fMenu")) $("fMenu").remove();
       renderTagFilter(); S.page = 0; renderTabs(); render(); return;
     }
@@ -552,15 +551,28 @@ function sortBy(rows, list, key) {
   if (!f) return rows;
   return rows.map((r, i) => [f(r), i, r]).sort((x, y) => x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : x[1] - y[1]).map(x => x[2]);
 }
-const QUICK_F = ["Armed", "Untagged", "UT", "DT"];   // Unarmed stays in the Tags ▾ dropdown
+const QUICK_F = ["Armed", "Unarmed", "Untagged", "UT", "DT"];
+// quick buttons are check toggles on the SAME filter as the dropdown; turning one on switches it to "Must have all".
+// Impossible pairs switch each other off: Armed <-> Unarmed, Untagged <-> any real tag.
+function quickToggle(t) {
+  const F = S.filter, STATUS = ["Armed", "Unarmed", "Untagged"];
+  if (F.has(t)) { F.delete(t); }
+  else {
+    F.add(t); S.exclude.delete(t); S.filterAll = true;
+    if (t === "Armed") F.delete("Unarmed");
+    if (t === "Unarmed") F.delete("Armed");
+    if (t === "Untagged") [...F].forEach(x => { if (!STATUS.includes(x)) F.delete(x); });
+    if (!STATUS.includes(t)) F.delete("Untagged");
+  }
+}
 function renderTagFilter() {
   const open = !!$("fMenu");
   const tip = !filterOn() ? "Filter the grid by tags" :
     (S.filter.size ? (S.filterAll ? "Showing tickers with ALL of: " : "Showing tickers with ANY of: ") + [...S.filter].join(", ") : "All tickers") +
     (S.exclude.size ? " — excluding any with: " + [...S.exclude].join(", ") : "");
-  // quick filters: one click = exactly that one filter (replaces the dropdown's choice); click it again to clear
-  const only = S.filter.size === 1 && !S.exclude.size ? [...S.filter][0] : null;
-  const quick = QUICK_F.map(t => `<button class="qf${only === t ? " on" : ""}" data-qf="${t}" title="${only === t ? "Clear the filter" : "Show only " + t + " tickers"}">${t}</button>`).join("");
+  // quick filters: check toggles (combine as "must have all"), same filter as the Tags ▾ dropdown
+  const quick = QUICK_F.map(t => { const on = S.filter.has(t);
+    return `<button class="qf${on ? " on" : ""}" data-qf="${t}" title="${on ? "Remove " + t + " from the filter" : "Add " + t + " (tickers must match every checked button)"}">${on ? "✓ " : ""}${t}</button>`; }).join("");
   $("tagFilter").innerHTML = quick + `<button id="fBtn" class="${filterOn() ? "on" : ""}" title="${tip}">${filterLabel()}</button>` +
     (filterOn() ? `<button id="fClr" title="Clear the tag filter">✕</button>` : "");
   if (open) openFilterMenu(true);

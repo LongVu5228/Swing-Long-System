@@ -51,14 +51,10 @@ P123 pull, then the bars update.
     newest), ticker.
   - **Panel sort** (a row under the Armed R1 title): orders Armed R1 and Touched R1. Options: closest to R1, pattern,
     newest R1 candle, newest armed, ADR, market cap, ticker.
-- **Quick filters:** Armed / Untagged / UT / DT buttons sit left of Tags ▾. One click sets exactly that filter (it
-  replaces the dropdown's choice); click it again to clear. Use the dropdown for combinations.
-  - **Today + Grads:** both lists together. A TODAY or GRAD chip on each card says which; Today cards come first. The
-    list tabs, tag filter, search and tagging all work; graduates keep "→ Backlog".
-  - **Summary:** now a view inside the screener, so the right panel stays. It shows the stat strip, R1 touches and the 5
-    flow columns, with ▸ chart dropdowns and per-column "Charts ▸". The tag filter (count shown as kept/total), search,
-    🏷 tagging and the armed/tag chips all apply. The date bar picks the day. The old `/summary` URL redirects to
-    `/screener?view=summary`.
+- **Quick filters:** Armed / Unarmed / Untagged / UT / DT check toggles sit left of Tags ▾ and edit the same filter.
+  - Turning one on switches the filter to "Must have all", so checked buttons combine with AND.
+  - Impossible pairs switch each other off: Armed and Unarmed; Untagged and any real tag.
+  - The dropdown is still there for any-of combos and Exclude.
 - **Tabs.** All (unique across the 9 lists), then a "Lists ▸" toggle that folds the 9 1M/3M/6M × Small/Mid/Large tabs.
   Folded, it names the list you're on; the state is remembered (localStorage `listsOpen`). The "All armed" and "Recently
   drawn" tabs were removed on 2026-11-27; the right panel and the Armed tag filter cover them.
