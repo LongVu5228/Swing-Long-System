@@ -165,3 +165,14 @@ All of these were checked in headless Edge on a spare-port copy. The user's arme
    −0.40R per trade.
 3. Do the EP survivorship redo before the Massive downgrade.
 4. Optional: put the replay date picker behind a "Practice" toggle.
+
+## 7. P123 data timing (checked 2026-11-30)
+
+- **Status page:** P123's server_status.jsp shows an EARLY update, Mon–Fri around 11 PM CT, that loads the day's
+  prices. On 11/27 it started at 10:59 PM CT and finished its server update at 12:26 AM CT (1:26 AM ET).
+- **Probe:** at 8:40 PM ET on 11/30, a probe pull for 11/30 returned Friday's values (99.8–100% identical).
+- **Changes in `p123_daily.py`:**
+  - The ready cutoff moved from 08:00 to **02:30 ET**.
+  - `_drop_stale_days` skips any pulled day that is ≥95% identical to the day before it, so it is never saved early.
+- **Effect:** with the server's 30-minute re-check, a new scan day shows up around 2:30–3:00 AM ET.
+

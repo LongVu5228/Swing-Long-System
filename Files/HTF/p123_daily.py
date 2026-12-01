@@ -5,7 +5,7 @@ used (scan_htf_universe_v2.FORMULAS, universe ApiUniverse). The screener (local_
 
 Only the missing trading days are pulled, in one /data/universe call per year (first run backfills 2026-09-22 ->
 the last close; afterwards one day per run). P123 loads a day's data overnight, so a day counts only once the next
-morning has come (before 08:00 ET it stops at the day before yesterday's close).
+morning has come (before 02:30 ET it stops at the day before yesterday's close; P123 loads prices ~11 PM-1:30 AM ET).
 
     ../../.venv/Scripts/python.exe p123_daily.py --dry-run     # show which days would be pulled, no API call
     ../../.venv/Scripts/python.exe p123_daily.py               # pull + append (costs P123 API credits)
@@ -24,10 +24,14 @@ import scan_htf_universe_v2 as scan  # noqa: E402  (also puts Buyable Gap Up/ on
 
 
 def last_ready_day():
-    """Newest session P123 should have loaded: yesterday's close after ~08:00 ET, else the session before that."""
+    """Newest session P123 should have loaded: yesterday's close after ~02:30 ET, else the session before that.
+    P123's server_status.jsp (checked 2026-11-30): the EARLY update (Mon-Fri ~11 PM CT, loads the day's prices) started
+    10:59 PM CT and finished its server update 12:26 AM CT (= 1:26 AM ET); 02:30 ET leaves an hour of slack. A day pulled
+    before P123 has it is caught by _drop_stale_days and retried on the next 30-minute check."""
     import zoneinfo
     now = pd.Timestamp.now(tz=zoneinfo.ZoneInfo("America/New_York"))
-    cut = now.normalize() - pd.Timedelta(days=1 if now.hour >= 8 else 2)
+    ready = now >= now.normalize() + pd.Timedelta(hours=2, minutes=30)
+    cut = now.normalize() - pd.Timedelta(days=1 if ready else 2)
     import pandas_market_calendars as mcal
     sched = mcal.get_calendar("NYSE").schedule(start_date=(cut - pd.Timedelta(days=10)).date(), end_date=cut.date())
     return sched.index[-1].date()
