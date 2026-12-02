@@ -3,225 +3,388 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pole Mode</title>
+<title>HTF Pole Mode</title>
 <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
 <style>
-  :root { --bg:#ffffff; --fg:#131722; --muted:#787b86; --line:#e0e3eb; --soft:#f0f3fa; --accent:#2962ff; --red:#f23645; --green:#089981; }
+  /* same look as the HTF Local Recorder (recorder.html) */
+  :root { --bg:#ffffff; --panel:#f8f9fd; --line:#e0e3eb; --text:#131722; --muted:#787b86; --accent:#2962ff;
+          --up:#089981; --down:#f23645; --cyan:#00bcd4; --orange:#ff9800; }
   * { box-sizing:border-box; }
-  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg);
-               font:13px -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif; }
-  body { display:flex; flex-direction:column; overflow:hidden; }
-  header { display:flex; align-items:center; gap:12px; padding:10px 16px 8px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
-  h1 { font-size:20px; margin:0; }
-  button, input { font:inherit; }
-  button { cursor:pointer; border:1px solid var(--line); background:#fff; color:var(--fg); border-radius:6px; padding:5px 10px; }
-  button:hover { background:var(--soft); }
-  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
-  input { padding:4px 8px; border:1px solid var(--line); border-radius:6px; width:120px; text-transform:uppercase; }
-  .prog { display:flex; gap:10px; align-items:center; }
-  .bar { width:160px; height:8px; background:var(--soft); border-radius:4px; overflow:hidden; }
-  .bar i { display:block; height:100%; background:var(--accent); }
-  .cur { font-size:16px; font-weight:700; }
-  .chip { font-size:11px; font-weight:700; padding:2px 7px; border-radius:4px; background:var(--soft); color:var(--muted); }
-  .chip.dev { background:#e3ebff; color:#1e4fd8; } .chip.holdout { background:#fdecee; color:#c62828; }
-  .chip.done { background:#e6f4f1; color:#087f6b; } .chip.skip { background:#fff3e0; color:#e65100; }
-  .muted { color:var(--muted); font-size:12px; }
-  .keys { margin-left:auto; color:var(--muted); font-size:12px; }
-  .keys b { color:var(--fg); border:1px solid var(--line); border-radius:4px; padding:0 5px; font-weight:600; }
-  #chart { flex:1; min-height:0; position:relative; }
-  #boxes { position:absolute; left:0; top:0; pointer-events:none; z-index:3; }
-  #toast { position:fixed; left:50%; top:70px; transform:translateX(-50%); background:#131722; color:#fff; padding:6px 14px;
-           border-radius:6px; font-size:13px; display:none; z-index:10; }
-  #status { padding:6px 16px; border-top:1px solid var(--line); font-size:13px; display:flex; gap:14px; align-items:center; }
-  #status .pick { font-weight:700; color:var(--accent); }
+  body { margin:0; background:var(--bg); color:var(--text); font:13px/1.4 -apple-system,BlinkMacSystemFont,"Trebuchet MS",Roboto,Ubuntu,sans-serif;
+         height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+  #toolbar { height:38px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:10px; padding:0 10px; flex:none; }
+  #tbox { border:1px solid var(--line); border-radius:4px; padding:3px 10px; font-weight:600; min-width:110px; background:#f0f3fa; }
+  .tf { color:var(--text); font-weight:600; padding:2px 6px; border-radius:4px; background:#f0f3fa; }
+  .modechip { font-weight:700; padding:2px 8px; border-radius:4px; background:#9e9e9e; color:#fff; }
+  .smp { font-weight:700; font-size:11px; padding:2px 7px; border-radius:4px; }
+  .smp.dev { background:#e3ebff; color:#1e4fd8; } .smp.holdout { background:#fdecee; color:#c62828; }
+  #toolbar .sp { flex:1; }
+  #body { flex:1; display:flex; min-height:0; }
+  #side { width:200px; background:var(--panel); border-right:1px solid var(--line); display:flex; flex-direction:column; flex:none; }
+  #side input, #side select { margin:6px 6px 0; padding:5px 6px; background:#fff; color:var(--text); border:1px solid var(--line); border-radius:4px; }
+  #list { overflow-y:auto; flex:1; margin-top:6px; }
+  .item { padding:3px 8px; cursor:pointer; display:flex; justify-content:space-between; border-bottom:1px solid #eef0f5; }
+  .item:hover { background:#f0f3fa; } .item.sel { background:#e3eaff; }
+  .item .r { color:var(--muted); font-size:11px; }
+  .badge { font-size:10px; padding:0 4px; border-radius:3px; margin-left:4px; }
+  .b-done { background:#08998122; color:#067a67; } .b-part { background:#ff980022; color:#b35c00; } .b-none { background:#78787822; color:#555; }
+  .b-ho { background:#f2364522; color:#c8102e; }
+  #chartwrap { position:relative; flex:1; min-width:0; background:#fff; }
+  #back { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; z-index:0; }
+  #chart { position:absolute; inset:0; z-index:1; }
+  #overlay { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; z-index:2; }
+  #legend { position:absolute; left:10px; top:6px; z-index:3; pointer-events:none; font-size:13px; line-height:1.75; }
+  #legend .name { font-size:16px; }
+  #legend .src { color:var(--muted); }
+  .o { color:var(--muted); } .v-up { color:var(--up); } .v-dn { color:var(--down); }
+  #bl { position:absolute; left:14px; z-index:3; pointer-events:none; font-size:14px; line-height:1.7; color:var(--cyan); }
+  #bl .next { color:var(--orange); }
+  #br { position:absolute; right:80px; z-index:3; pointer-events:none; font-size:14px; line-height:1.7; text-align:right; }
+  #br span { margin-left:22px; }
+  .red { color:var(--down); } .green { color:var(--up); }
+  #panel { width:285px; background:var(--panel); border-left:1px solid var(--line); padding:8px; overflow-y:auto; flex:none; }
+  button { background:#fff; color:var(--text); border:1px solid var(--line); border-radius:4px; padding:4px 8px; cursor:pointer; font:inherit; }
+  button:hover { background:#f0f3fa; } button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .flag { background:#fff; border:1px solid var(--line); border-radius:6px; padding:6px; margin:6px 0; cursor:pointer; position:relative; }
+  .flag.sel { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+  .flag .fields { display:grid; grid-template-columns:72px 1fr; gap:1px 6px; margin-top:4px; font-size:12px; }
+  .fields b { color:var(--muted); font-weight:500; }
+  .flag .st { position:absolute; right:6px; top:5px; font-size:10px; padding:0 5px; border-radius:3px; }
+  .st.done { background:#08998122; color:#067a67; } .st.skip { background:#ff980022; color:#b35c00; } .st.todo { background:#78787822; color:#555; }
+  .pat { font-size:11px; font-weight:700; }
+  .pole { color:#5f6368; font-weight:700; }
+  #status { font-size:12px; margin-top:8px; color:var(--muted); }
+  .row { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0; }
+  kbd { background:#f0f3fa; border:1px solid #d1d4dc; border-radius:3px; padding:0 4px; font-size:11px; }
+  .help { color:var(--muted); font-size:12px; margin-top:10px; line-height:1.6; }
+  .warnbar { color:#c8102e; font-size:12px; }
 </style>
 </head>
 <body>
-<header>
-  <h1>Pole mode</h1>
-  <div class="prog"><span class="muted" id="progDev"></span><div class="bar"><i id="barDev"></i></div>
-    <span class="muted" id="progHo"></span></div>
-  <span class="cur" id="cur">…</span><span id="tags"></span>
-  <button id="prev" title="Previous flag (←)">◀</button><button id="next" title="Next flag (→)">▶</button>
-  <button id="undone" title="Next flag you haven't done (N)">Next undone</button>
-  <input id="jump" placeholder="Jump: ticker" autocomplete="off" title="Type a ticker + Enter">
-  <span class="keys">click the candle where the run started · <b>Enter</b> save &amp; next · <b>S</b> no clear pole ·
-    <b>⌫</b> clear · <b>←/→</b> move · <b>N</b> next undone · <b>Z</b> zoom back</span>
-</header>
-<div id="chart"><canvas id="boxes"></canvas></div>
-<div id="status"><span id="pickTxt"></span><span class="muted" id="hint"></span></div>
-<div id="toast"></div>
+<div id="toolbar">
+  <span id="tbox">—</span><span class="tf">D</span><span class="modechip">POLE MODE</span><span id="smp"></span>
+  <span class="warnbar" id="warn"></span>
+  <span class="sp"></span>
+  <span style="color:var(--muted)">HTF Layout · chart exports · cut at the confirmation day</span>
+</div>
+<div id="body">
+  <div id="side">
+    <input id="search" placeholder="search ticker / row">
+    <select id="filt">
+      <option value="devtodo">dev (to DKNG), not done</option><option value="dev">dev (to DKNG), all</option>
+      <option value="hotodo">hold-out, not done</option><option value="ho">hold-out, all</option>
+      <option value="done">done</option><option value="all">all tickers</option>
+    </select>
+    <div id="prog" style="margin:6px 8px 0; font-size:12px; color:var(--muted)"></div>
+    <div id="list"></div>
+  </div>
+  <div id="chartwrap">
+    <canvas id="back"></canvas><div id="chart"></div><canvas id="overlay"></canvas>
+    <div id="legend"></div>
+    <div id="bl"></div>
+    <div id="br"></div>
+  </div>
+  <div id="panel">
+    <div class="row"><button id="prev">◀ Prev <kbd>P</kbd></button><button id="next">Next <kbd>N</kbd> ▶</button><button id="fit">Fit chart <kbd>Z</kbd></button></div>
+    <div class="row" id="modes"><button id="arm">Pole start <kbd>S</kbd></button><button id="skip">No clear pole <kbd>X</kbd></button></div>
+    <div id="flags"></div>
+    <div id="status"></div>
+    <div class="help">
+      One click per flag: with <b>Pole start</b> armed (blue, crosshair), click the candle where the run began.
+      The pole <b>end</b> is your flag's Start. It saves right away and jumps to the next flag on this ticker; when the
+      ticker is done, <kbd>N</kbd> goes to the next one.<br>
+      The chart stops at the selected flag's <b>Confirmed</b> day, so you never see what happened after it.<br>
+      <kbd>↑</kbd>/<kbd>↓</kbd> pick a flag · <kbd>S</kbd> arm Pole start · <kbd>X</kbd> no clear pole ·
+      <kbd>Backspace</kbd> clears the selected flag's pole · <kbd>Esc</kbd> disarm · <kbd>Z</kbd> fit · <kbd>H</kbd> scanner flagpole highs.
+    </div>
+  </div>
+</div>
 <script>
+const MA = [[10,"#9c27b0",1],[20,"#ff9800",1],[200,"#2962ff",1]];
+let LIST = [], cur = null, flags = [], sel = -1, armed = true, item = null, bars = [], byDate = {}, windows = null;
+let maVals = {}, p123 = [], earnings = [], athRun = [], adr = [], showHH = false;
+
+const chart = LightweightCharts.createChart(document.getElementById("chart"), {
+  layout:{background:{type:"solid", color:"transparent"}, textColor:"#131722", fontSize:12},
+  localization:{dateFormat:"yyyy-MM-dd", timeFormatter: t => typeof t === "string" ? t : (t && t.year ? `${t.year}-${String(t.month).padStart(2,"0")}-${String(t.day).padStart(2,"0")}` : "")},
+  grid:{vertLines:{color:"#f0f3fa"}, horzLines:{color:"#f0f3fa"}},
+  crosshair:{mode:0, vertLine:{color:"#9598a1", style:3, labelBackgroundColor:"#131722"},
+             horzLine:{color:"#9598a1", style:3, labelBackgroundColor:"#131722"}},
+  rightPriceScale:{borderColor:"#e0e3eb", scaleMargins:{top:0.12, bottom:0.24}},
+  timeScale:{borderColor:"#e0e3eb", rightOffset:12, barSpacing:7}, autoSize:true });
+const candles = chart.addCandlestickSeries({upColor:"#089981", downColor:"#f23645", borderUpColor:"#089981",
+  borderDownColor:"#f23645", wickUpColor:"#089981", wickDownColor:"#f23645"});
+const vol = chart.addHistogramSeries({priceScaleId:"vol", priceFormat:{type:"volume"}, lastValueVisible:false, priceLineVisible:false});
+chart.priceScale("vol").applyOptions({scaleMargins:{top:0.84, bottom:0}});
+const volMa = chart.addLineSeries({priceScaleId:"vol", color:"#b2b5be", lineWidth:1, lastValueVisible:false, priceLineVisible:false, crosshairMarkerVisible:false});
+const smas = MA.map(([n,c,w]) => ({n, c, s:chart.addLineSeries({color:c, lineWidth:w, lastValueVisible:false, priceLineVisible:false, crosshairMarkerVisible:false})}));
+
+const toStr = t => typeof t === "string" ? t : (t && t.year ? `${t.year}-${String(t.month).padStart(2,"0")}-${String(t.day).padStart(2,"0")}` : null);
+const fmtUS = d => { const [y,m,dd] = d.split("-"); return `${+m}/${+dd}/${y}`; };
+const big = v => v >= 1000 ? (v/1000).toFixed(2) + "B" : v.toFixed(0) + "M";
+const vfmt = v => v >= 1e6 ? (v/1e6).toFixed(2) + "M" : v >= 1e3 ? (v/1e3).toFixed(1) + "K" : String(v);
 const $ = id => document.getElementById(id);
-const getJSON = async u => { const r = await fetch(u); if (!r.ok) throw new Error((await r.json()).error || r.status); return r.json(); };
-const postJSON = async (u, b) => { const r = await fetch(u, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(b)});
+const getJSON = async u => { const r = await fetch(u); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; };
+const postJSON = async (u, b) => { const r = await fetch(u, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(b)});
                                    const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; };
-const toast = (m, ms = 1600) => { const t = $("toast"); t.textContent = m; t.style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = "none", ms); };
-const S = {list: [], i: 0, item: null, pick: null, cache: new Map()};
+function sma(a, n) { const out = []; let s = 0; a.forEach((v,i) => { s += v; if (i >= n) s -= a[i-n]; out.push(i >= n-1 ? s/n : null); }); return out; }
+function nearestIdx(d) { if (byDate[d] !== undefined) return byDate[d]; const i = bars.findIndex(b => b.time >= d); return i < 0 ? bars.length - 1 : i; }
+function status(s) { $("status").textContent = s; }
 
-// ---- chart
-const chart = LightweightCharts.createChart($("chart"), {
-  layout: {background: {color: "#fff"}, textColor: "#131722"}, grid: {vertLines: {color: "#f0f3fa"}, horzLines: {color: "#f0f3fa"}},
-  rightPriceScale: {borderColor: "#e0e3eb"}, timeScale: {borderColor: "#e0e3eb", rightOffset: 6}, crosshair: {mode: 0}, autoSize: true});
-const candles = chart.addCandlestickSeries({upColor: "#089981", downColor: "#f23645", borderVisible: false, wickUpColor: "#089981", wickDownColor: "#f23645"});
-const vol = chart.addHistogramSeries({priceScaleId: "vol", priceFormat: {type: "volume"}, lastValueVisible: false, priceLineVisible: false});
-chart.priceScale("vol").applyOptions({scaleMargins: {top: 0.82, bottom: 0}});
-candles.priceScale().applyOptions({scaleMargins: {top: 0.06, bottom: 0.2}});
-const ma = (c, n) => c.map((_, i) => i < n - 1 ? null : c.slice(i - n + 1, i + 1).reduce((a, b) => a + b, 0) / n);
-const s10 = chart.addLineSeries({color: "#2962ff", lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false});
-const s20 = chart.addLineSeries({color: "#ff9800", lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false});
-const pole = chart.addLineSeries({color: "#9e9e9e", lineWidth: 3, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false,
-                                  autoscaleInfoProvider: () => null});
-let r1Line = null;
+// ---------------- left: tickers
+async function loadList() { LIST = await getJSON("/api/pole/tickers"); renderList(); }
+function visibleList() {
+  const q = $("search").value.trim().toUpperCase(), f = $("filt").value;
+  return LIST.filter(r => (!q || r.ticker.toUpperCase().includes(q) || String(r.row) === q) &&
+    (f === "all" || (f === "done" && r.done === r.n) ||
+     (f === "dev" && r.s === "dev") || (f === "devtodo" && r.s === "dev" && r.done < r.n) ||
+     (f === "ho" && r.s === "holdout") || (f === "hotodo" && r.s === "holdout" && r.done < r.n)));
+}
+function renderList() {
+  const sum = s => LIST.filter(r => r.s === s).reduce((a, r) => [a[0] + r.done, a[1] + r.n], [0, 0]);
+  const [dd, dn] = sum("dev"), [hd, hn] = sum("holdout");
+  $("prog").textContent = `dev ${dd} / ${dn} flags · hold-out ${hd} / ${hn}`;
+  const el = $("list"); el.innerHTML = "";
+  for (const r of visibleList()) {
+    const d = document.createElement("div"); d.className = "item" + (r.ticker === cur ? " sel" : "");
+    const b = `<span class="badge ${r.done === r.n ? "b-done" : r.done ? "b-part" : "b-none"}">${r.done}/${r.n}</span>` +
+              (r.s === "holdout" ? `<span class="badge b-ho">HO</span>` : "");
+    d.innerHTML = `<span>${r.ticker}${b}</span><span class="r">${r.row ?? ""}</span>`;
+    d.onclick = () => openTicker(r.ticker); el.appendChild(d);
+  }
+  const s = el.querySelector(".sel"); if (s) s.scrollIntoView({block:"nearest"});
+}
 
-// ---- your flag boxes, drawn like the recorder: pattern color at 90% transparency, dotted Confirmed line, label on top
-const TVC = {green: "#4caf50", red: "#f23645", purple: "#9c27b0", gray: "#787b86"};
-const SHORT = {"Green HTF": "Green", "Red HTF": "Red", "Perfect HTF": "Perfect", "Big Green Flag": "Big Green", "Big Red Flag": "Big Red",
-               "Big Perfect Flag": "Big Perfect", "Expanding HTF": "Expanding"};
-const rgba = (hex, tr) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${1 - tr / 100})`; };
-function drawBoxes() {
-  const cv = $("boxes"), el = $("chart"), dpr = window.devicePixelRatio || 1;
-  const w = el.clientWidth, h = el.clientHeight;
-  cv.width = w * dpr; cv.height = h * dpr; cv.style.width = w + "px"; cv.style.height = h + "px";
-  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
-  if (!S.item || !S.item.bars.length) return;
-  const B = S.item.bars, idx = {}; B.forEach((b, i) => idx[b[0]] = i);
-  const ts = chart.timeScale(), X = d => ts.timeToCoordinate(d), Y = p => candles.priceToCoordinate(p);
-  const plotW = w - chart.priceScale("right").width();
-  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, plotW, h); ctx.clip();
-  for (const f of S.item.boxes || []) {
-    let i0 = idx[f.start], i1 = idx[f.end];
+// ---------------- ticker / flag
+async function openTicker(t, k = null) {
+  flags = await getJSON("/api/pole/flags?t=" + encodeURIComponent(t));
+  cur = t; $("tbox").textContent = t;
+  const first = k !== null ? flags.findIndex(f => f.k === k) : flags.findIndex(f => !f.saved);
+  await selectFlag(first < 0 ? 0 : first);
+  renderList();
+}
+const ICACHE = new Map();
+function fetchItem(id) {
+  if (!ICACHE.has(id)) { const p = getJSON("/api/pole/item?id=" + encodeURIComponent(id)); ICACHE.set(id, p); p.catch(() => ICACHE.delete(id)); }
+  return ICACHE.get(id);
+}
+async function selectFlag(k) {
+  sel = k; const f = flags[k]; if (!f) return;
+  armed = true; renderFlags();
+  let it; try { it = await fetchItem(f.id); } catch (e) { status("load failed: " + e.message); return; }
+  if (flags[sel] !== f) return;
+  item = it; windows = it.windows; p123 = it.p123 || []; earnings = it.earnings || [];
+  bars = it.bars.map(([d,o,h,l,c,v]) => ({time:d, open:o, high:h, low:l, close:c, volume:v || 0}));
+  byDate = {}; bars.forEach((b,i) => byDate[b.time] = i);
+  candles.setData(bars.map(({time,open,high,low,close}) => ({time,open,high,low,close})));
+  vol.setData(bars.map(b => ({time:b.time, value:b.volume, color: b.close >= b.open ? "#08998199" : "#f2364599"})));
+  volMa.setData(sma(bars.map(b => b.volume), 20).map((v,i) => v === null ? null : {time:bars[i].time, value:v}).filter(Boolean));
+  maVals = {};
+  for (const m of smas) { const a = sma(bars.map(b => b.close), m.n); maVals[m.n] = a;
+    m.s.setData(a.map((v,i) => v === null ? null : {time:bars[i].time, value:v}).filter(Boolean)); }
+  athRun = []; let mx = -Infinity; bars.forEach(b => { mx = Math.max(mx, b.high); athRun.push(mx); });
+  adr = bars.map((b,i) => { if (i < 13) return null; let s = 0; for (let q = i-13; q <= i; q++) s += bars[q].high / bars[q].low; return (s/14 - 1) * 100; });
+  $("smp").innerHTML = `<span class="smp ${it.sample}">${it.sample === "dev" ? "DEV" : "HOLD-OUT (blind)"}</span>`;
+  $("warn").textContent = !bars.length ? "⚠ no bars for this ticker: press X (no clear pole)" :
+    it.info && it.info.status && it.info.status !== "OK" ? `⚠ data ${it.info.status}` : "";
+  fitChart(); renderBottom(); updateLegend(null); renderFlags(); marks();
+  status(f.saved ? (f.saved.skip ? "saved: no clear pole" : `saved: pole ${f.saved.start} → ${f.start}`) : "click the candle where the run started");
+  const nx = flags[sel + 1]; if (nx) fetchItem(nx.id);                         // prefetch the next flag
+}
+function poleStats(f) {
+  if (!f.saved || !f.saved.start || !bars.length) return "";
+  const a = byDate[f.saved.start], z = byDate[f.start];
+  if (a === undefined || z === undefined) return "";
+  return ` · ${z - a} bars · +${((bars[z].high / bars[a].low - 1) * 100).toFixed(0)}%`;
+}
+function renderFlags() {
+  const el = $("flags"); el.innerHTML = "";
+  flags.forEach((f, k) => {
+    const d = document.createElement("div"); d.className = "flag" + (k === sel ? " sel" : "");
+    const st = f.saved ? (f.saved.skip ? `<span class="st skip">no pole</span>` : `<span class="st done">done</span>`) : `<span class="st todo">to do</span>`;
+    d.innerHTML = `${st}<b>Flag ${f.k}</b> <span class="pat" style="color:${/Perfect/.test(f.pattern) ? "#9c27b0" : /Green/.test(f.pattern) ? "#089981" : /Red/.test(f.pattern) ? "#f23645" : "#787b86"}">${f.pattern}</span>
+      <div class="fields"><b>Pole start</b><span class="pole">${f.saved ? (f.saved.skip ? "no clear pole" : f.saved.start) : "—"}${k === sel ? poleStats(f) : ""}</span>
+      <b>Pole end</b><span>${f.start} <span style="color:var(--muted)">(flag start)</span></span>
+      <b>Confirmed</b><span>${f.conf}</span><b>R1 candle</b><span>${f.r1_bar || "—"}</span></div>`;
+    d.onclick = () => selectFlag(k);
+    el.appendChild(d);
+  });
+  $("arm").classList.toggle("on", armed);
+  $("chart").style.cursor = armed ? "crosshair" : "";
+}
+// Fit: the selected flag with ~6 months before its start
+function fitChart() {
+  if (!bars.length || !flags[sel]) return;
+  chart.priceScale("right").applyOptions({autoScale:true});
+  const a = nearestIdx(flags[sel].start);
+  chart.timeScale().setVisibleLogicalRange({from: Math.max(0, a - 120), to: bars.length + 8});
+}
+function renderBottom() {
+  const i = LIST.findIndex(r => r.ticker === cur), nx = LIST[i + 1], f = flags[sel];
+  $("bl").innerHTML = `Flag ${f.k} of ${flags.length} &nbsp;·&nbsp; Start ${fmtUS(f.start)} &nbsp; Confirmed ${fmtUS(f.conf)}<br>` +
+    `Row ${item && item.info && item.info.list_row || "–"} &nbsp;&nbsp; <span class="next">Next&nbsp; ${nx ? nx.ticker : "END"}</span>`;
+}
+function statsAt(i) {
+  if (!bars.length) { $("br").innerHTML = ""; return; }
+  if (i === null || i === undefined || i < 0 || i >= bars.length) i = bars.length - 1;
+  const d = bars[i].time;
+  let mc = null, adv = null;
+  for (let k = p123.length - 1; k >= 0; k--) if (p123[k][0] <= d) { mc = p123[k][1]; adv = p123[k][2]; break; }
+  const a = adr[i], ath = (bars[i].close / athRun[i] - 1) * 100, to = mc && adv ? adv / (mc * 1e6) * 100 : null;
+  const c = (ok, s) => `<span class="${ok ? "green" : "red"}">${s}</span>`;
+  const ok = v => v != null && isFinite(v);
+  $("br").innerHTML = c(ok(a) && a >= 5, `ADR: ${ok(a) ? a.toFixed(2) : "–"} %`) + c(ok(mc) && mc < 2000, `MCAP: ${ok(mc) ? big(mc) : "–"}`) + "<br>" +
+    c(ok(ath) && ath > -10, `ATH: ${ok(ath) ? ath.toFixed(2) : "–"} %`) + c(ok(to) && to >= 1, `TURNOVER: ${ok(to) ? to.toFixed(2) : "–"} %`);
+}
+function updateLegend(i) {
+  if (!bars.length) { $("legend").innerHTML = `<span class="name">${cur}</span>`; return; }
+  if (i === null || i === undefined || i >= bars.length) i = bars.length - 1;
+  const b = bars[i], p = i > 0 ? bars[i-1].close : b.open, ch = b.close - p, cls = ch >= 0 ? "v-up" : "v-dn";
+  const f = v => v.toFixed(v < 1 ? 4 : 2);
+  const mas = smas.map(m => maVals[m.n] && maVals[m.n][i] != null ? `<span style="color:${m.c}">${f(maVals[m.n][i])}</span>` : "").join(" ");
+  $("legend").innerHTML =
+    `<span class="name">${cur}</span> <span class="src">· 1D · chart export</span> &nbsp;` +
+    `<span class="o">O</span><span class="${cls}">${f(b.open)}</span> <span class="o">H</span><span class="${cls}">${f(b.high)}</span> ` +
+    `<span class="o">L</span><span class="${cls}">${f(b.low)}</span> <span class="o">C</span><span class="${cls}">${f(b.close)}</span> ` +
+    `<span class="${cls}">${ch >= 0 ? "+" : ""}${f(ch)} (${(ch / p * 100).toFixed(2)}%)</span><br>` +
+    `<span class="src">SMA 10 20 200</span> ${mas}<br>` +
+    `<span class="src">HTF Scanner Days · Vol ${vfmt(b.volume)}</span>`;
+  statsAt(i);
+}
+chart.subscribeCrosshairMove(p => { const t = toStr(p.time); updateLegend(t && byDate[t] !== undefined ? byDate[t] : null); });
+function marks() {
+  const f = flags[sel]; if (!f || !bars.length) { candles.setMarkers([]); return; }
+  const m = [];
+  if (f.saved && f.saved.start && byDate[f.saved.start] !== undefined) m.push({time:f.saved.start, position:"belowBar", color:"#5f6368", shape:"arrowUp", text:"pole start"});
+  candles.setMarkers(m);
+}
+
+// ---------------- the one click
+chart.subscribeClick(async p => {
+  const t = toStr(p.time), f = flags[sel];
+  if (!t || !f || !armed) return;
+  if (t >= f.start) { status(`the pole start has to be before the flag start (${f.start})`); return; }
+  await saveFlag(f, {start: t});
+});
+async function saveFlag(f, body) {
+  try {
+    const r = await postJSON("/api/pole/save", {id: f.id, ...body});
+    const was = !!f.saved; f.saved = r.saved; ICACHE.delete(f.id);
+    const row = LIST.find(x => x.ticker === cur); if (row) row.done += (f.saved ? 1 : 0) - (was ? 1 : 0);
+    renderList();
+    const nxt = flags.findIndex((x, k) => k > sel && !x.saved);
+    if (f.saved && nxt >= 0) { status(`saved flag ${f.k} · next: flag ${flags[nxt].k}`); await selectFlag(nxt); }
+    else { renderFlags(); marks(); status(f.saved ? (flags.every(x => x.saved) ? `saved · all ${flags.length} flags on ${cur} done: N for the next ticker` : `saved flag ${f.k}`) : "cleared"); }
+  } catch (e) { status(e.message); }
+}
+
+function go(dir) {
+  const vis = visibleList(), i = vis.findIndex(r => r.ticker === cur);
+  const n = vis[Math.min(vis.length - 1, Math.max(0, (i < 0 ? 0 : i + dir)))]; if (n) openTicker(n.ticker);
+}
+$("prev").onclick = () => go(-1);
+$("next").onclick = () => go(1);
+$("fit").onclick = () => fitChart();
+$("arm").onclick = () => { armed = !armed; renderFlags(); };
+$("skip").onclick = () => { if (flags[sel]) saveFlag(flags[sel], {skip: true}); };
+$("search").oninput = renderList;
+$("filt").onchange = renderList;
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  const k = e.key.toLowerCase();
+  if (k === "s") { armed = true; renderFlags(); }
+  else if (k === "escape") { armed = false; renderFlags(); }
+  else if (k === "x") { if (flags[sel]) saveFlag(flags[sel], {skip: true}); }
+  else if (k === "backspace" || k === "delete") { e.preventDefault(); if (flags[sel] && flags[sel].saved) saveFlag(flags[sel], {clear: true}); }
+  else if (k === "arrowdown") { e.preventDefault(); if (sel < flags.length - 1) selectFlag(sel + 1); }
+  else if (k === "arrowup") { e.preventDefault(); if (sel > 0) selectFlag(sel - 1); }
+  else if (k === "n") go(1); else if (k === "p") go(-1); else if (k === "z") fitChart();
+  else if (k === "h") { showHH = !showHH; status(showHH ? "showing scanner flagpole highs (H to hide)" : "flagpole highs hidden"); }
+});
+
+// ---------------- overlay (same drawing as the recorder): scanner-day shading, earnings, flag boxes, R1, the pole
+const cv = $("overlay"), ctx = cv.getContext("2d"), bcv = $("back"), bctx = bcv.getContext("2d");
+const X = t => chart.timeScale().timeToCoordinate(t), Y = p => candles.priceToCoordinate(p);
+function bandX(a, b, half, w) {
+  const ia = nearestIdx(a), ib = Math.min(bars.length - 1, nearestIdx(b));
+  let xa = X(bars[ia].time), xb = X(bars[ib].time);
+  if (xa === null && xb === null) return null;
+  return [(xa ?? -half) - half, (xb ?? w + half) + half];
+}
+const TVC = {green:"#4caf50", red:"#f23645", purple:"#9c27b0", gray:"#787b86"};
+const rgba = (hex, transp) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${1 - transp / 100})`; };
+const SHORT = {"Green HTF":"Green","Red HTF":"Red","Perfect HTF":"Perfect","Big Green Flag":"Big Green","Big Red Flag":"Big Red","Big Perfect Flag":"Big Perfect","Expanding HTF":"Expanding"};
+function draw() {
+  const wrap = $("chartwrap");
+  const w = wrap.clientWidth, h = wrap.clientHeight, dpr = window.devicePixelRatio || 1;
+  for (const c of [cv, bcv]) if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  bctx.setTransform(dpr, 0, 0, dpr, 0, 0); bctx.clearRect(0, 0, w, h);
+  const plotW = w - chart.priceScale("right").width(), plotH = h - chart.timeScale().height();
+  const priceBottom = plotH * 0.80;
+  $("bl").style.top = (priceBottom - 64) + "px"; $("br").style.top = (priceBottom - 64) + "px"; $("br").style.right = (w - plotW + 14) + "px";
+  if (!bars.length || !item) return requestAnimationFrame(draw);
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, plotW, plotH); ctx.clip();
+  const half = Math.max(0.5, chart.timeScale().options().barSpacing / 2);
+  bctx.save(); bctx.beginPath(); bctx.rect(0, 0, plotW, plotH); bctx.clip();
+  if (windows) [["1m","rgba(0,188,212,0.20)"],["3m","rgba(224,64,251,0.20)"],["6m","rgba(255,235,59,0.20)"]].forEach(([k,c]) => {
+    for (const [a,b] of windows[k] || []) { const bx = bandX(a, b, half, plotW); if (!bx) continue; bctx.fillStyle = c; bctx.fillRect(bx[0], 0, bx[1] - bx[0], priceBottom); }
+  });
+  bctx.restore();
+  ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center";
+  for (const d of earnings) {
+    const i = nearestIdx(d), xe = X(bars[i].time); if (xe === null) continue;
+    const y0 = priceBottom - 22; ctx.strokeStyle = "#f23645"; ctx.fillStyle = "#fff"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(xe - 8, y0); ctx.lineTo(xe + 8, y0); ctx.lineTo(xe + 8, y0 + 12); ctx.lineTo(xe, y0 + 17); ctx.lineTo(xe - 8, y0 + 12); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#f23645"; ctx.fillText("E", xe, y0 + 10);
+  }
+  ctx.textAlign = "left";
+  // your flag boxes (this flag + earlier ones on the ticker, cut at this flag's confirmation day)
+  for (const f of item.boxes || []) {
+    let i0 = byDate[f.start], i1 = byDate[f.end];
     if (i0 === undefined || i1 === undefined) continue;
     if (i1 < i0) [i0, i1] = [i1, i0];
     let hi = -Infinity, lo = Infinity;
-    for (let i = i0; i <= i1; i++) { hi = Math.max(hi, B[i][2]); lo = Math.min(lo, B[i][3]); }
-    const pad = (hi - lo) * 0.01, xa = X(B[i0][0]), xb = X(B[i1][0]), yt = Y(hi + pad), yb = Y(lo - pad);
-    if (xa === null || xb === null || yt === null || yb === null) continue;
-    const pat = f.pattern, col = /Perfect/.test(pat) ? TVC.purple : /Green/.test(pat) ? TVC.green : /Red/.test(pat) ? TVC.red : TVC.gray;
-    ctx.fillStyle = rgba(col, f.current ? 85 : 92); ctx.fillRect(xa, yt, Math.max(2, xb - xa), yb - yt);
-    if (f.current) { ctx.strokeStyle = rgba(col, 40); ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.strokeRect(xa, yt, Math.max(2, xb - xa), yb - yt); ctx.setLineDash([]); }
-    const xc = idx[f.conf] !== undefined ? X(f.conf) : null;
-    if (xc !== null) { ctx.strokeStyle = rgba(col, 60); ctx.setLineDash([1, 3]); ctx.beginPath(); ctx.moveTo(xc, yb); ctx.lineTo(xc, yt); ctx.stroke(); ctx.setLineDash([]); }
+    for (let i = i0; i <= i1; i++) { hi = Math.max(hi, bars[i].high); lo = Math.min(lo, bars[i].low); }
+    const pad = (hi - lo) * 0.01, top = hi + pad, bot = lo - pad, pat = f.pattern;
+    const col = /Perfect/.test(pat) ? TVC.purple : /Green/.test(pat) ? TVC.green : /Red/.test(pat) ? TVC.red : TVC.gray;
+    const xa = X(bars[i0].time), xb = X(bars[i1].time);
+    if (xa === null || xb === null) continue;
+    const yt = Y(top), yb = Y(bot);
+    ctx.fillStyle = rgba(col, 90); ctx.fillRect(xa, yt, Math.max(2, xb - xa), yb - yt);
+    if (f.current) { ctx.strokeStyle = rgba(col, 40); ctx.lineWidth = 1; ctx.setLineDash([2,2]); ctx.strokeRect(xa, yt, Math.max(2, xb - xa), yb - yt); ctx.setLineDash([]); }
+    if (byDate[f.conf] !== undefined) { const xc = X(f.conf);
+      if (xc !== null) { ctx.strokeStyle = rgba(col, 70); ctx.lineWidth = 1; ctx.setLineDash([1,3]); ctx.beginPath(); ctx.moveTo(xc, yb); ctx.lineTo(xc, yt); ctx.stroke(); ctx.setLineDash([]); } }
     const txt = `${f.k} ${SHORT[pat] || pat}`;
     ctx.font = "11px -apple-system,Segoe UI,sans-serif";
     const tw = ctx.measureText(txt).width + 10, cx = (xa + xb) / 2, ly = yt - 6;
-    ctx.fillStyle = rgba(col, f.current ? 15 : 40);
+    ctx.fillStyle = rgba(col, 30);
     ctx.beginPath(); ctx.roundRect ? ctx.roundRect(cx - tw / 2, ly - 18, tw, 18, 3) : ctx.rect(cx - tw / 2, ly - 18, tw, 18); ctx.fill();
     ctx.beginPath(); ctx.moveTo(cx - 5, ly); ctx.lineTo(cx + 5, ly); ctx.lineTo(cx, ly + 5); ctx.fill();
     ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.fillText(txt, cx, ly - 5); ctx.textAlign = "left";
   }
+  // R1 of the selected flag: dotted orange from the R1 candle to the confirmation day
+  const fs = flags[sel];
+  if (fs && fs.r1_bar && byDate[fs.r1_bar] !== undefined) {
+    const lvl = bars[byDate[fs.r1_bar]].high, xr = X(fs.r1_bar), xe = X(bars[bars.length - 1].time);
+    if (xr !== null) { ctx.strokeStyle = "#ff9800"; ctx.lineWidth = 2; ctx.setLineDash([2,3]); ctx.beginPath(); ctx.moveTo(xr, Y(lvl)); ctx.lineTo(xe ?? plotW, Y(lvl)); ctx.stroke(); ctx.setLineDash([]); }
+  }
+  // the pole: gray line from the pole start's low to the flag start's high
+  if (fs && fs.saved && fs.saved.start && byDate[fs.saved.start] !== undefined && byDate[fs.start] !== undefined) {
+    const a = bars[byDate[fs.saved.start]], z = bars[byDate[fs.start]], xa = X(a.time), xz = X(z.time);
+    if (xa !== null && xz !== null) { ctx.strokeStyle = "#9e9e9e"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(xa, Y(a.low)); ctx.lineTo(xz, Y(z.high)); ctx.stroke(); }
+  }
+  if (windows && showHH) for (const d of windows.hh || []) {
+    const i = byDate[d]; if (i === undefined) continue; const xh = X(d); if (xh === null) continue;
+    const yh = Y(bars[i].high); ctx.fillStyle = "#787b86";
+    ctx.beginPath(); ctx.moveTo(xh, yh - 5); ctx.lineTo(xh - 4, yh - 11); ctx.lineTo(xh + 4, yh - 11); ctx.fill();
+  }
   ctx.restore();
+  requestAnimationFrame(draw);
 }
-chart.timeScale().subscribeVisibleLogicalRangeChange(() => requestAnimationFrame(drawBoxes));
-new ResizeObserver(() => requestAnimationFrame(drawBoxes)).observe($("chart"));
-for (const ev of ["mouseup", "wheel", "mousemove"]) $("chart").addEventListener(ev, () => requestAnimationFrame(drawBoxes), {passive: true});   // price-axis drags
-
-function draw() {
-  const it = S.item, B = it.bars;
-  candles.setData(B.map(b => ({time: b[0], open: b[1], high: b[2], low: b[3], close: b[4]})));
-  vol.setData(B.map(b => ({time: b[0], value: b[5] || 0, color: b[4] >= b[1] ? "rgba(8,153,129,.35)" : "rgba(242,54,69,.35)"})));
-  const c = B.map(b => b[4]);
-  const line = (s, v) => s.setData(B.map((b, i) => v[i] == null ? null : {time: b[0], value: v[i]}).filter(Boolean));
-  line(s10, ma(c, 10)); line(s20, ma(c, 20));
-  if (r1Line) { candles.removePriceLine(r1Line); r1Line = null; }
-  if (it.r1) r1Line = candles.createPriceLine({price: it.r1, color: "#e91e63", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "R1"});
-  marks(); zoom(); requestAnimationFrame(drawBoxes);
-}
-function barAt(d) { return S.item.bars.find(b => b[0] === d); }
-function marks() {
-  const it = S.item, m = [];
-  if (S.pick) m.push({time: S.pick, position: "belowBar", color: "#2962ff", shape: "arrowUp", text: "pole start"});
-  m.push({time: it.flag_start, position: "aboveBar", color: "#ff9800", shape: "arrowDown", text: "pole end"});
-  if (it.conf !== it.flag_start) m.push({time: it.conf, position: "aboveBar", color: "#787b86", shape: "circle", text: "conf"});
-  m.sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
-  candles.setMarkers(m);
-  const a = S.pick && barAt(S.pick), z = barAt(it.flag_start);
-  pole.setData(a && z ? [{time: S.pick, value: a[3]}, {time: it.flag_start, value: z[2]}] : []);
-  const pct = a && z ? ((z[2] / a[3] - 1) * 100).toFixed(0) : null;
-  const n = a && z ? S.item.bars.findIndex(b => b[0] === it.flag_start) - S.item.bars.findIndex(b => b[0] === S.pick) : null;
-  $("pickTxt").innerHTML = S.pick ? `Pole: <span class="pick">${S.pick} → ${it.flag_start}</span> · ${n} bars · +${pct}% (low → high)` +
-    (it.saved && it.saved.start === S.pick ? " · saved" : " · <b>Enter</b> to save") :
-    it.saved && it.saved.skip ? `<span class="chip skip">marked: no clear pole</span>` : "Click the candle where the run started.";
-}
-function zoom() {
-  const B = S.item.bars, fi = B.findIndex(b => b[0] === S.item.flag_start);
-  const to = B.length - 1 + 6, from = Math.max(0, (fi < 0 ? B.length : fi) - 140);
-  chart.timeScale().setVisibleLogicalRange({from, to});
-}
-chart.subscribeClick(p => {
-  if (!S.item || !p.time) return;
-  const d = typeof p.time === "string" ? p.time : `${p.time.year}-${String(p.time.month).padStart(2, "0")}-${String(p.time.day).padStart(2, "0")}`;
-  if (d >= S.item.flag_start) return toast("The pole start has to be before the flag start");
-  S.pick = d; marks();
-});
-
-// ---- queue
-function renderProg() {
-  const dev = S.list.filter(x => x.s === "dev"), ho = S.list.filter(x => x.s === "holdout");
-  const dd = dev.filter(x => x.done).length, hd = ho.filter(x => x.done).length;
-  $("progDev").textContent = `Dev ${dd} / ${dev.length}`; $("barDev").style.width = (100 * dd / Math.max(1, dev.length)) + "%";
-  $("progHo").textContent = `· Hold-out ${hd} / ${ho.length}`;
-}
-async function fetchItem(id) {
-  if (!S.cache.has(id)) S.cache.set(id, getJSON(`/api/pole/item?id=${encodeURIComponent(id)}`));
-  const p = S.cache.get(id); p.catch(() => S.cache.delete(id));
-  return p;
-}
-async function show(i) {
-  S.i = Math.max(0, Math.min(S.list.length - 1, i));
-  const row = S.list[S.i];
-  $("cur").textContent = `${row.id.replace("#", "  #")}`;
-  let it; try { it = await fetchItem(row.id); } catch (e) { toast("Load failed: " + e.message); return; }
-  if (S.list[S.i] !== row) return;
-  S.item = it; S.pick = it.saved && it.saved.start || null;
-  $("tags").innerHTML = `<span class="chip ${it.sample}">${it.sample === "dev" ? "DEV" : "HOLD-OUT (blind)"}</span> ` +
-    (it.pattern ? `<span class="chip">${it.pattern}</span> ` : "") +
-    (row.done ? `<span class="chip ${row.done === "skip" ? "skip" : "done"}">${row.done === "skip" ? "no pole" : "done"}</span>` : "") +
-    ` <span class="muted">${S.i + 1} / ${S.list.length}</span>`;
-  if (!it.bars.length) { candles.setData([]); vol.setData([]); s10.setData([]); s20.setData([]); pole.setData([]);
-    $("pickTxt").textContent = "No bars for this ticker: press S to skip it."; return; }
-  draw();
-  $("hint").textContent = `flag start ${it.flag_start} · confirmed ${it.conf}` + (it.r1_bar ? ` · R1 candle ${it.r1_bar}` : "");
-  for (const k of [1, 2]) if (S.list[S.i + k]) fetchItem(S.list[S.i + k].id);     // prefetch the next two
-}
-const nextUndone = from => { for (let j = from; j < S.list.length; j++) if (!S.list[j].done) return j; return -1; };
-async function save(body) {
-  const row = S.list[S.i];
-  try { const r = await postJSON("/api/pole/save", {id: row.id, ...body}); row.done = body.clear ? null : body.skip ? "skip" : "start";
-        S.cache.delete(row.id); renderProg(); return r; }
-  catch (e) { toast(e.message, 2500); return null; }
-}
-document.addEventListener("keydown", async e => {
-  if (e.target.tagName === "INPUT") return;
-  if (e.key === "Enter") {
-    if (!S.pick) return toast("Click the pole start first (or S = no clear pole)");
-    if (await save({start: S.pick})) { const j = nextUndone(S.i + 1); show(j < 0 ? S.i + 1 : j); }
-  } else if (e.key === "s" || e.key === "S") {
-    if (await save({skip: true})) { const j = nextUndone(S.i + 1); show(j < 0 ? S.i + 1 : j); }
-  } else if (e.key === "Backspace") {
-    e.preventDefault();
-    if (S.pick) { S.pick = null; marks(); }
-    else if (S.list[S.i].done && await save({clear: true})) { S.item.saved = null; show(S.i); toast("Cleared"); }
-  } else if (e.key === "ArrowRight") show(S.i + 1);
-  else if (e.key === "ArrowLeft") show(S.i - 1);
-  else if (e.key === "n" || e.key === "N") { const j = nextUndone(S.i + 1); if (j >= 0) show(j); else toast("All done after this one"); }
-  else if (e.key === "z" || e.key === "Z") zoom();
-});
-$("prev").onclick = () => show(S.i - 1);
-$("next").onclick = () => show(S.i + 1);
-$("undone").onclick = () => { const j = nextUndone(S.i + 1); if (j >= 0) show(j); };
-$("jump").addEventListener("keydown", e => {
-  if (e.key !== "Enter") return;
-  const t = e.target.value.trim().toUpperCase(), j = S.list.findIndex(x => x.id.split("#")[0].toUpperCase() === t || x.id.toUpperCase() === t);
-  if (j < 0) return toast(`${t} is not in the flag list`);
-  e.target.value = ""; e.target.blur(); show(j);
-});
-(async () => {
-  S.list = await getJSON("/api/pole/list");
-  renderProg();
-  const j = nextUndone(0);
-  show(j < 0 ? 0 : j);
-})().catch(e => toast("Error: " + e.message, 5000));
+requestAnimationFrame(draw);
+loadList().then(() => { const first = visibleList()[0] || LIST[0]; if (first) openTicker(first.ticker); })
+  .catch(e => status("Error: " + e.message));
 </script>
 </body>
 </html>

@@ -394,6 +394,32 @@ def pole_bars(ticker):
     return _PBARS[f]
 
 
+def _pole_listrow(t):
+    row = LISTDF[LISTDF.ticker == t]
+    if row.empty:
+        row = LISTDF[LISTDF.ticker.str.split("^").str[0] == t]
+    return row.iloc[0] if len(row) else None
+
+
+def pole_tickers():
+    """Left panel: one row per ticker, in queue order (dev A..DKNG, then hold-out), with pole progress."""
+    q, st = pole_queue(), pole_store()
+    out = []
+    for t, g in q.groupby("ticker", sort=False):
+        lr = _pole_listrow(t)
+        out.append({"ticker": t, "row": int(lr.list_row) if lr is not None else None, "s": g.smp.iloc[0],
+                    "n": len(g), "done": int(sum(i in st for i in g.id))})
+    return out
+
+
+def pole_flags(t):
+    """Right panel: the ticker's flags with what you saved."""
+    q, st = pole_queue(), pole_store()
+    return [{"id": f.id, "k": int(f.k), "start": _iso(f.flag_start), "conf": _iso(f.setup_confirmed),
+             "end": _iso(f.final_flag_end) if f.final_flag_end else None, "r1_bar": _iso(f.r1_source_bar) if f.r1_source_bar else None,
+             "pattern": f.pat or "Auto", "saved": st.get(f.id)} for f in q[q.ticker == t].itertuples()]
+
+
 def pole_list():
     q, st = pole_queue(), pole_store()
     return [{"id": r.id, "s": r.smp, "done": ("skip" if st[r.id].get("skip") else "start") if r.id in st else None}
@@ -422,6 +448,17 @@ def pole_item(pid):
     if b is not None:
         b = b[b.date <= conf]                       # nothing after the confirmation day reaches the browser
         out["bars"] = b.values.tolist()
+    # recorder extras (legend / bottom stats / scanner shading / earnings), also cut at the confirmation day
+    lr = _pole_listrow(r.ticker)
+    out["windows"], out["earnings"], out["p123"], out["info"] = {"1m": [], "3m": [], "6m": []}, [], [], {}
+    if lr is not None:
+        w = WINDOWS.get(lr.ticker, {})
+        for key in ("1m", "3m", "6m"):
+            out["windows"][key] = [[a, min(b2, conf)] for a, b2 in w.get(key, []) if a <= conf]
+        sym = lr.symbol_used if isinstance(lr.get("symbol_used"), str) else r.ticker.split("^")[0]
+        out["earnings"] = [d for d in EARN.get(sym, []) if d <= conf]
+        out["p123"] = [x for x in p123_for(lr.ticker) if x[0] <= conf]
+        out["info"] = {"list_row": int(lr.list_row), "status": lr.status if isinstance(lr.status, str) else "MISSING"}
     return out
 
 
@@ -546,6 +583,10 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, fh.read(), "text/html; charset=utf-8")
         if u.path == "/api/pole/list":
             return self._send(200, pole_list())
+        if u.path == "/api/pole/tickers":
+            return self._send(200, pole_tickers())
+        if u.path == "/api/pole/flags":
+            return self._send(200, pole_flags(q.get("t", "")))
         if u.path == "/api/pole/item":
             it = pole_item(q.get("id", ""))
             return self._send(200, it) if it else self._send(404, {"error": "unknown flag"})

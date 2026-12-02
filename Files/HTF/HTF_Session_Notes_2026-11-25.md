@@ -186,6 +186,11 @@ All of these were checked in headless Edge on a spare-port copy. The user's arme
 
 - **Why:** pole efficiency and pole size need real pole starts. The auto proxy (lowest low in the 60 bars before the
   top) is unvalidated, and pole size was the one side lead (rank correlation +0.15 dev, +0.21 held-out).
+- **Layout (rebuilt the same day):** the same layout as the HTF recorder.
+  - **Left:** the ticker list (dev / hold-out filters, "done/total" badges).
+  - **Middle:** the recorder's chart, legend, scanner shading, earnings tags, flag boxes and R1.
+  - **Right:** flag cards with the pole start.
+  - Keys: S arm, X = no clear pole, Backspace = clear, ↑/↓ = flag, N/P = ticker, Z = fit, H = scanner highs.
 - **Workflow:** one click per flag, on the candle where the run started. The pole END is your annotated flag start.
   - Keys: Enter = save & next, S = no clear pole, Backspace = clear, ←/→ = move, N = next undone, Z = zoom back.
   - Progress is saved after every flag, and the page resumes at the first undone flag.
