@@ -408,7 +408,7 @@ def pole_tickers():
     for t, g in q.groupby("ticker", sort=False):
         lr = _pole_listrow(t)
         out.append({"ticker": t, "row": int(lr.list_row) if lr is not None else None, "s": g.smp.iloc[0],
-                    "n": len(g), "done": int(sum(i in st for i in g.id))})
+                    "n": len(g), "done": int(sum(_pole_done(st.get(i)) for i in g.id))})
     return out
 
 
@@ -418,6 +418,12 @@ def pole_flags(t):
     return [{"id": f.id, "k": int(f.k), "start": _iso(f.flag_start), "conf": _iso(f.setup_confirmed),
              "end": _iso(f.final_flag_end) if f.final_flag_end else None, "r1_bar": _iso(f.r1_source_bar) if f.r1_source_bar else None,
              "pattern": f.pat or "Auto", "saved": st.get(f.id)} for f in q[q.ticker == t].itertuples()]
+
+
+def _pole_done(v):
+    """A flag counts as done once it has both clicks (or is marked no clear pole). Entries saved before the 2-click
+    change only have a start: they ask for the top."""
+    return bool(v) and (v.get("skip") or (v.get("start") and v.get("end_clicked")))
 
 
 def pole_list():
@@ -476,10 +482,15 @@ def pole_save(body):
         elif body.get("skip"):
             st[pid] = {"start": None, "end": fs, "skip": True, "at": datetime.now().isoformat(timespec="seconds")}
         else:
-            d = str(body.get("start", ""))[:10]
+            # two clicks (2026-12-01): pole start (the low the run began from) and pole TOP (the run's high);
+            # the drop from the top to the flag start is the pullback, not pole
+            conf = _iso(r.iloc[0].setup_confirmed)
+            d, e = str(body.get("start", ""))[:10], str(body.get("end", ""))[:10]
             if not (len(d) == 10 and d < fs):
                 raise ValueError(f"the pole start must be before the flag start ({fs})")
-            st[pid] = {"start": d, "end": fs, "skip": False, "at": datetime.now().isoformat(timespec="seconds")}
+            if not (len(e) == 10 and d < e <= conf):
+                raise ValueError(f"the pole top must be after the pole start and no later than the confirmation day ({conf})")
+            st[pid] = {"start": d, "end": e, "end_clicked": True, "skip": False, "at": datetime.now().isoformat(timespec="seconds")}
         with open(POLE_FILE + ".tmp", "w", encoding="utf-8") as fh:
             json.dump(st, fh, indent=1)
         os.replace(POLE_FILE + ".tmp", POLE_FILE)

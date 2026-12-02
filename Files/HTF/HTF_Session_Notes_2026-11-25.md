@@ -191,7 +191,11 @@ All of these were checked in headless Edge on a spare-port copy. The user's arme
   - **Middle:** the recorder's chart, legend, scanner shading, earnings tags, flag boxes and R1.
   - **Right:** flag cards with the pole start.
   - Keys: S arm, X = no clear pole, Backspace = clear, ↑/↓ = flag, N/P = ticker, Z = fit, H = scanner highs.
-- **Workflow:** one click per flag, on the candle where the run started. The pole END is your annotated flag start.
+- **Workflow (2 clicks, changed the same day):** click 1 = pole start (the low the run began from), click 2 = pole
+  TOP (the run's high). The drop from the top to the flag start is the pullback, stored implicitly and shown
+  separately; it is NOT pole. Saved as `{start, end, end_clicked: true}`. The 4 AA entries made before the change have
+  only a start, so those flags ask for the top.
+- (superseded) one click per flag, on the candle where the run started. (Originally the pole END was the annotated flag start; replaced by the 2nd click.)
   - Keys: Enter = save & next, S = no clear pole, Backspace = clear, ←/→ = move, N = next undone, Z = zoom back.
   - Progress is saved after every flag, and the page resumes at the first undone flag.
 - **No hindsight:** charts are the TradingView exports you annotated on (`chart_exports/`, the same bars as the
