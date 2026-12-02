@@ -334,6 +334,121 @@ def trainer_save(body):
     return True
 
 
+# ------------------------------------------------------------------ Pole mode (2026-12-01)
+# One click per annotated flag: the candle where the pole (run-up) started. The pole END is your flag_start.
+# Charts are the TradingView exports you annotated on (chart_exports/, same bars as the backtest), CUT AT the
+# confirmation day server-side (no hindsight). Dev flags (list rows <= DKNG) come first, hold-out last.
+# Saved to pole_annotations.json: {"TICKER#flag_no": {"start": date | null, "end": flag_start, "skip": bool, "at": ts}}
+POLE_FILE = os.path.join(HERE, "pole_annotations.json")
+POLE_EXPORTS = os.path.join(ADV, "chart_exports")
+_POLEQ, _PFILES, _PBARS = [None], {}, {}
+
+
+def _iso(d):
+    d = str(d)[:8]
+    return f"{d[:4]}-{d[4:6]}-{d[6:8]}"
+
+
+def pole_queue():
+    if _POLEQ[0] is None:
+        m = pd.read_csv(os.path.join(ADV, "htf_annotations_master.csv"), dtype=str).fillna("")
+        m = m[m.flag_no.astype(int) > 0].copy()
+        # same split as the backtest (htf_backtest/run_grid.py): dev = ticker <= DKNG, hold-out = after it
+        m["smp"] = np.where(m.ticker <= "DKNG", "dev", "holdout")
+        m["k"] = m.flag_no.astype(int)
+        # your pattern for the box color: reviewed truth > recorded > auto label (same order as the backtest's labels())
+        tr = pd.read_csv(os.path.join(ADV, "htf_pattern_truth.csv"), usecols=["ticker", "flag_no", "truth"], dtype=str)
+        au = pd.read_csv(os.path.join(ADV, "htf_pattern_labels.csv"), usecols=["ticker", "flag_no", "pattern"], dtype=str)
+        m = m.merge(tr, on=["ticker", "flag_no"], how="left").merge(au.rename(columns={"pattern": "auto_pat"}),
+                                                                      on=["ticker", "flag_no"], how="left")
+        m["pat"] = m.truth.where(m.truth.notna() & (m.truth != ""), m.pattern_recorded.where(m.pattern_recorded != "", m.auto_pat)).fillna("")
+        m = m.sort_values(["smp", "ticker", "k"]).reset_index(drop=True)
+        m["id"] = m.ticker + "#" + m.k.astype(str)
+        _POLEQ[0] = m
+    return _POLEQ[0]
+
+
+def pole_store():
+    if not os.path.exists(POLE_FILE):
+        return {}
+    with open(POLE_FILE, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def pole_bars(ticker):
+    if not _PFILES:
+        for f in os.listdir(POLE_EXPORTS):
+            if f.endswith(".csv"):
+                t = f.rsplit("_", 1)[0]
+                _PFILES[t] = max(_PFILES.get(t, ""), f)     # newest export per ticker (same pick as the backtest)
+    f = _PFILES.get(ticker)
+    if not f:
+        return None
+    if f not in _PBARS:
+        if len(_PBARS) > 30:
+            _PBARS.clear()
+        b = pd.read_csv(os.path.join(POLE_EXPORTS, f))
+        b["date"] = pd.to_datetime(b["time"], unit="s").dt.strftime("%Y-%m-%d")
+        b["volume"] = b["Volume"] if "Volume" in b else 0
+        _PBARS[f] = b[["date", "open", "high", "low", "close", "volume"]].dropna(subset=["open", "high", "low", "close"])
+    return _PBARS[f]
+
+
+def pole_list():
+    q, st = pole_queue(), pole_store()
+    return [{"id": r.id, "s": r.smp, "done": ("skip" if st[r.id].get("skip") else "start") if r.id in st else None}
+            for r in q.itertuples()]
+
+
+def pole_item(pid):
+    q = pole_queue()
+    r = q[q.id == pid]
+    if r.empty:
+        return None
+    r = r.iloc[0]
+    conf, fs = _iso(r.setup_confirmed), _iso(r.flag_start)
+    out = {"id": pid, "ticker": r.ticker, "k": int(r.k), "sample": r.smp, "flag_start": fs, "conf": conf,
+           "r1_bar": _iso(r.r1_source_bar) if r.r1_source_bar else None,
+           "r1": float(r.r1_price) if r.r1_price else None, "pattern": r.pat or None,
+           "saved": pole_store().get(pid), "bars": []}
+    # your flag boxes on this ticker (this one + earlier ones), each cut at this flag's confirmation day
+    out["boxes"] = []
+    for f in q[(q.ticker == r.ticker)].itertuples():
+        s0, e0 = _iso(f.flag_start), _iso(f.final_flag_end or f.setup_confirmed)
+        if s0 <= conf:
+            out["boxes"].append({"k": int(f.k), "start": s0, "end": min(e0, conf), "conf": _iso(f.setup_confirmed),
+                                 "pattern": f.pat or "Auto", "current": f.id == pid})
+    b = pole_bars(r.ticker)
+    if b is not None:
+        b = b[b.date <= conf]                       # nothing after the confirmation day reaches the browser
+        out["bars"] = b.values.tolist()
+    return out
+
+
+def pole_save(body):
+    pid = body.get("id", "")
+    q = pole_queue()
+    r = q[q.id == pid]
+    if r.empty:
+        raise ValueError("unknown flag")
+    fs = _iso(r.iloc[0].flag_start)
+    with LOCK:
+        st = pole_store()
+        if body.get("clear"):
+            st.pop(pid, None)
+        elif body.get("skip"):
+            st[pid] = {"start": None, "end": fs, "skip": True, "at": datetime.now().isoformat(timespec="seconds")}
+        else:
+            d = str(body.get("start", ""))[:10]
+            if not (len(d) == 10 and d < fs):
+                raise ValueError(f"the pole start must be before the flag start ({fs})")
+            st[pid] = {"start": d, "end": fs, "skip": False, "at": datetime.now().isoformat(timespec="seconds")}
+        with open(POLE_FILE + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump(st, fh, indent=1)
+        os.replace(POLE_FILE + ".tmp", POLE_FILE)
+    return {"ok": True, "saved": st.get(pid)}
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -426,6 +541,14 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/trainer":
             with open(os.path.join(HERE, "trainer.html"), "rb") as fh:
                 return self._send(200, fh.read(), "text/html; charset=utf-8")
+        if u.path == "/pole":
+            with open(os.path.join(HERE, "pole.html"), "rb") as fh:
+                return self._send(200, fh.read(), "text/html; charset=utf-8")
+        if u.path == "/api/pole/list":
+            return self._send(200, pole_list())
+        if u.path == "/api/pole/item":
+            it = pole_item(q.get("id", ""))
+            return self._send(200, it) if it else self._send(404, {"error": "unknown flag"})
         if u.path == "/api/trainer/list":
             return self._send(200, trainer_list())
         if u.path == "/api/trainer/item":
@@ -474,6 +597,12 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/classify":
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
             return self._send(200, {"pattern": classify(body.get("ticker"), body.get("flag", {}))})
+        if u.path == "/api/pole/save":
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            try:
+                return self._send(200, pole_save(body))
+            except ValueError as exc:
+                return self._send(400, {"error": str(exc)})
         if u.path == "/api/trainer/save":
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
             return self._send(200 if trainer_save(body) else 400, {"ok": True})
@@ -510,7 +639,7 @@ if __name__ == "__main__":
     nb = sum(1 for t in LISTDF.ticker if os.path.exists(os.path.join(DAILY if is_delisted(t) else DAILY_ACTIVE, safe(t) + ".parquet")))
     print(f"{len(LISTDF)} list rows, {nb} with daily bars")
     print(f"open http://127.0.0.1:{PORT}   (Ctrl+C to stop)   blind trainer: http://127.0.0.1:{PORT}/trainer"
-          f"   screener: http://127.0.0.1:{PORT}/screener")
+          f"   screener: http://127.0.0.1:{PORT}/screener   pole mode: http://127.0.0.1:{PORT}/pole")
     def _store_update():
         """1) P123: append the newest scan days (exact backtest formulas) -> the screener's lists go live.
         2) Bring the all-stock daily store up to the last close (1 Massive call per missing session + split checks)."""

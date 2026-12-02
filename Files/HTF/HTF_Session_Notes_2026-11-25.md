@@ -182,3 +182,23 @@ All of these were checked in headless Edge on a spare-port copy. The user's arme
   - `_drop_stale_days` skips any pulled day that is ≥95% identical to the day before it, so it is never saved early.
 - **Effect:** with the server's 30-minute re-check, a new scan day shows up around 2:30–3:00 AM ET.
 
+## 8. Pole mode (2026-12-01): http://127.0.0.1:8765/pole
+
+- **Why:** pole efficiency and pole size need real pole starts. The auto proxy (lowest low in the 60 bars before the
+  top) is unvalidated, and pole size was the one side lead (rank correlation +0.15 dev, +0.21 held-out).
+- **Workflow:** one click per flag, on the candle where the run started. The pole END is your annotated flag start.
+  - Keys: Enter = save & next, S = no clear pole, Backspace = clear, ←/→ = move, N = next undone, Z = zoom back.
+  - Progress is saved after every flag, and the page resumes at the first undone flag.
+- **No hindsight:** charts are the TradingView exports you annotated on (`chart_exports/`, the same bars as the
+  backtest), cut at the confirmation day on the server.
+- **Display:** your flag boxes are drawn in their pattern colors (truth > recorded > auto), for this flag and earlier
+  flags on the same ticker.
+- **Queue:** 4,356 flags. Dev comes first (3,909, AA..DKNG, the same split as the backtest), then hold-out (447,
+  DKS..ETSY, do these last and blind).
+- **Saved to** `local_recorder/pole_annotations.json` as `{"TICKER#k": {start, end, skip, at}}`. Your flag
+  annotations are only read, never written.
+- **Note:** the annotated flag start is sometimes a bar or two off the highest high. When analysing, take the top as
+  the highest high within ±2 bars of the flag start.
+- **Next:** after ~50 dev flags, compare your starts with the proxy. If they mostly agree, the proxy may be enough;
+  if not, keep going.
+
