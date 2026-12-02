@@ -255,7 +255,6 @@ chart.subscribeCrosshairMove(p => { const t = toStr(p.time); updateLegend(t && b
 function marks() {
   const f = flags[sel]; if (!f || !bars.length) { candles.setMarkers([]); return; }
   const m = [];
-  if (f.saved && f.saved.start && byDate[f.saved.start] !== undefined) m.push({time:f.saved.start, position:"belowBar", color:"#5f6368", shape:"arrowUp", text:"pole start"});
   candles.setMarkers(m);
 }
 
@@ -369,10 +368,22 @@ function draw() {
     const lvl = bars[byDate[fs.r1_bar]].high, xr = X(fs.r1_bar), xe = X(bars[bars.length - 1].time);
     if (xr !== null) { ctx.strokeStyle = "#ff9800"; ctx.lineWidth = 2; ctx.setLineDash([2,3]); ctx.beginPath(); ctx.moveTo(xr, Y(lvl)); ctx.lineTo(xe ?? plotW, Y(lvl)); ctx.stroke(); ctx.setLineDash([]); }
   }
-  // the pole: gray line from the pole start's low to the flag start's high
-  if (fs && fs.saved && fs.saved.start && byDate[fs.saved.start] !== undefined && byDate[fs.start] !== undefined) {
-    const a = bars[byDate[fs.saved.start]], z = bars[byDate[fs.start]], xa = X(a.time), xz = X(z.time);
-    if (xa !== null && xz !== null) { ctx.strokeStyle = "#9e9e9e"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(xa, Y(a.low)); ctx.lineTo(xz, Y(z.high)); ctx.stroke(); }
+  // the poles: a gray line from each saved pole start's low to that flag's start high, labeled "Pole k"
+  // (every flag on this ticker whose pole fits on the chart, which stops at the selected flag's confirmation day)
+  for (const f of flags) {
+    if (!f.saved || !f.saved.start || byDate[f.saved.start] === undefined || byDate[f.start] === undefined) continue;
+    const a = bars[byDate[f.saved.start]], z = bars[byDate[f.start]], xa = X(a.time), xz = X(z.time);
+    if (xa === null || xz === null) continue;
+    const ya = Y(a.low), yz = Y(z.high), isSel = f === fs;
+    ctx.strokeStyle = isSel ? "#757575" : "#9e9e9e"; ctx.lineWidth = isSel ? 4 : 3;
+    ctx.beginPath(); ctx.moveTo(xa, ya); ctx.lineTo(xz, yz); ctx.stroke();
+    ctx.fillStyle = ctx.strokeStyle; ctx.beginPath(); ctx.arc(xa, ya, 3.5, 0, 2 * Math.PI); ctx.fill();
+    const txt = `Pole ${f.k}`;
+    ctx.font = "bold 11px -apple-system,Segoe UI,sans-serif";
+    const tw = ctx.measureText(txt).width + 10, lx = xa - tw / 2, ly = ya + 10;
+    ctx.fillStyle = isSel ? "#757575" : "#9e9e9e";
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(lx, ly, tw, 17, 3) : ctx.rect(lx, ly, tw, 17); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.fillText(txt, xa, ly + 12); ctx.textAlign = "left";
   }
   if (windows && showHH) for (const d of windows.hh || []) {
     const i = byDate[d]; if (i === undefined) continue; const xh = X(d); if (xh === null) continue;
