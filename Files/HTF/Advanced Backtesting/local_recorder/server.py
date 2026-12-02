@@ -423,7 +423,7 @@ def pole_flags(t):
 def _pole_done(v):
     """A flag counts as done once it has both clicks (or is marked no clear pole). Entries saved before the 2-click
     change only have a start: they ask for the top."""
-    return bool(v) and (v.get("skip") or (v.get("start") and v.get("end_clicked")))
+    return bool(v and (v.get("skip") or (v.get("start") and v.get("end_clicked"))))
 
 
 def pole_list():
