@@ -236,12 +236,13 @@ function renderFlags() {
   $("arm").classList.toggle("on", armed);
   $("chart").style.cursor = armed ? "crosshair" : "";
 }
-// Fit: the selected flag with ~6 months before its start
+// Fit: ~1Y view, the confirmation day ~60% across (blank future to the right)
 function fitChart() {
   if (!bars.length || !flags[sel]) return;
   chart.priceScale("right").applyOptions({autoScale:true});
-  const a = nearestIdx(flags[sel].start);
-  chart.timeScale().setVisibleLogicalRange({from: Math.max(0, a - 120), to: bars.length + 8});
+  // ~1 year of history up to the confirmation day, with blank space after it so the flag sits near the middle
+  const last = bars.length - 1;
+  chart.timeScale().setVisibleLogicalRange({from: last - 252, to: last + 160});
 }
 function renderBottom() {
   const i = LIST.findIndex(r => r.ticker === cur), nx = LIST[i + 1], f = flags[sel];
