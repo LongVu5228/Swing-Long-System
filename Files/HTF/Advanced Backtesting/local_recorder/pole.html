@@ -372,6 +372,7 @@ function draw() {
   // (every flag on this ticker whose pole fits on the chart, which stops at the selected flag's confirmation day)
   for (const f of flags) {
     if (!f.saved || !f.saved.start || byDate[f.saved.start] === undefined || byDate[f.start] === undefined) continue;
+    if (fs && f !== fs && (f.conf > fs.conf || f.k > fs.k)) continue;      // later flags: not known yet on this chart
     const a = bars[byDate[f.saved.start]], z = bars[byDate[f.start]], xa = X(a.time), xz = X(z.time);
     if (xa === null || xz === null) continue;
     const ya = Y(a.low), yz = Y(z.high), isSel = f === fs;

@@ -441,7 +441,7 @@ def pole_item(pid):
     out["boxes"] = []
     for f in q[(q.ticker == r.ticker)].itertuples():
         s0, e0 = _iso(f.flag_start), _iso(f.final_flag_end or f.setup_confirmed)
-        if s0 <= conf:
+        if f.id == pid or (_iso(f.setup_confirmed) <= conf and int(f.k) < int(r.k)):   # only flags confirmed by now
             out["boxes"].append({"k": int(f.k), "start": s0, "end": min(e0, conf), "conf": _iso(f.setup_confirmed),
                                  "pattern": f.pat or "Auto", "current": f.id == pid})
     b = pole_bars(r.ticker)
