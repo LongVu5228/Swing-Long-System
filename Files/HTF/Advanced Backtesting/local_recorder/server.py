@@ -394,11 +394,17 @@ def pole_bars(ticker):
     return _PBARS[f]
 
 
+_PROWS = {}
+
+
 def _pole_listrow(t):
-    row = LISTDF[LISTDF.ticker == t]
-    if row.empty:
-        row = LISTDF[LISTDF.ticker.str.split("^").str[0] == t]
-    return row.iloc[0] if len(row) else None
+    """List row for a master ticker (delisted names are stored without their ^yy suffix); index built once."""
+    if not _PROWS:
+        for i, lt in enumerate(LISTDF.ticker):
+            _PROWS.setdefault(lt, i)
+            _PROWS.setdefault("base:" + lt.split("^")[0], i)
+    i = _PROWS.get(t, _PROWS.get("base:" + t))
+    return LISTDF.iloc[i] if i is not None else None
 
 
 def pole_tickers():

@@ -297,16 +297,28 @@ chart.subscribeClick(async p => {
 });
 async function saveFlag(f, body) {
   try {
+    const wasComplete = flags.every(x => isDone(x.saved));
     const r = await postJSON("/api/pole/save", {id: f.id, ...body});
     const was = isDone(f.saved); f.saved = r.saved; pend = null; ICACHE.delete(f.id);
     const row = LIST.find(x => x.ticker === cur); if (row) row.done += (isDone(f.saved) ? 1 : 0) - (was ? 1 : 0);
     renderList();
-    const nxt = flags.findIndex((x, k) => k > sel && !isDone(x.saved));
+    let nxt = flags.findIndex((x, k) => k > sel && !isDone(x.saved));
+    if (nxt < 0) nxt = flags.findIndex(x => !isDone(x.saved));           // an earlier flag you skipped past
+    // the ticker just got finished for the first time: straight on to the next ticker (no N needed)
+    if (isDone(f.saved) && !wasComplete && flags.every(x => isDone(x.saved))) {
+      const nt = nextTicker();
+      if (nt) { status(`${cur} done (${flags.length} flags) → ${nt}`); await openTicker(nt); return; }
+    }
     if (isDone(f.saved) && nxt >= 0) { status(`saved flag ${f.k} · next: flag ${flags[nxt].k}`); await selectFlag(nxt); }
     else { renderFlags(); marks(); status(isDone(f.saved) ? (flags.every(x => isDone(x.saved)) ? `saved · all ${flags.length} flags on ${cur} done: N for the next ticker` : `saved flag ${f.k}`) : "cleared: click 1 = pole start"); }
   } catch (e) { status(e.message); }
 }
 
+function nextTicker() {        // the next ticker after this one in the current list (works even if a "not done" filter just hid this one)
+  const vis = visibleList(), pos = LIST.findIndex(r => r.ticker === cur);
+  const n = vis.find(r => LIST.indexOf(r) > pos);
+  return n ? n.ticker : null;
+}
 function go(dir) {
   const vis = visibleList(), i = vis.findIndex(r => r.ticker === cur);
   const n = vis[Math.min(vis.length - 1, Math.max(0, (i < 0 ? 0 : i + dir)))]; if (n) openTicker(n.ticker);
