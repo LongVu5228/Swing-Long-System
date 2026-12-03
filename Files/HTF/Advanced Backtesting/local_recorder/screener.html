@@ -96,6 +96,7 @@
   /* solid colored chips: which lists (1M/3M/6M) + the three numbers you read at a glance */
   .chip.w1M { background:#e3ebff; color:#1e4fd8; } .chip.w3M { background:#efe8fb; color:#5e35b1; } .chip.w6M { background:#e0f2ef; color:#00695c; }
   .chip.grad { opacity:0.5; }
+  .chip.r1hit { background:#f23645; color:#fff; }
   .num { font-size:11px; font-weight:700; padding:1px 6px; border-radius:3px; white-space:nowrap; }
   .num.gain { background:#e6f4f1; color:#087f6b; } .num.loss { background:#fdecee; color:#c62828; }
   .num.cap { background:#eef0f3; color:#2a2e39; } .num.adr { background:#eef0f3; color:#2a2e39; }
@@ -972,9 +973,11 @@ function drawArmed(slot) {
 function decorate() {
   const badges = S.data ? S.data.badges : {};
   const gb = S.view === "backlog" ? (S.backlog ? S.backlog.bbadges : {}) : (S.data ? S.data.gbadges || {} : {});
+  // red "R1" chip: this ticker touched its R1 on the day shown (it was auto-disarmed); only on that day
+  const hit = new Map(((S.armed && S.armed.touched) || []).map(a => [a.ticker, a]));
   document.querySelectorAll(".lists").forEach(el => {       // right side: which lists (today / was on)
-    const t = el.dataset.t;
-    el.innerHTML = (badges[t] || []).map(w => `<span class="chip w${w}" title="on the ${w} list today">${w}</span>`).join(" ") +
+    const t = el.dataset.t, h = hit.get(t);
+    el.innerHTML = (h ? `<span class="chip r1hit" title="Touched R1 ${fmt.px(h.r1)} on ${h.crossed_on} (auto-disarmed)">R1</span> ` : "") + (badges[t] || []).map(w => `<span class="chip w${w}" title="on the ${w} list today">${w}</span>`).join(" ") +
       (badges[t] ? "" : (gb[t] || []).map(w => `<span class="chip w${w} grad" title="was on the ${w} list">${w}</span>`).join(" "));
   });
   document.querySelectorAll(".badges").forEach(el => {     // left side, right after the ticker: ARMED / WATCH, then your tags
