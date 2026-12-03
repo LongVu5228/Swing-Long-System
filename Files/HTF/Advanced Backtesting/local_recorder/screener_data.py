@@ -737,7 +737,12 @@ def armed_view(mode, asof):
     risk_usd = s["account"] * s["risk_pct"] / 100
     lists = lists_for(asof) if asof in set(scan_dates()) else {"badges": {}, "lists": {}}
     caps = {r["ticker"]: r for v in lists["lists"].values() for r in v}
-    active, watch, hist, events = [], [], [], []
+    # 2026-12-03: a flag that touches R1 + 1c is AUTO-DISARMED (status "touched", touched_on = that day). It shows in
+    # Touched R1 on its touch day, then in History (= flags that triggered, last 30 days). Hand disarms are not shown.
+    active, watch, hist, events, touched = [], [], [], [], []
+    latest = scan_dates()[-1] if scan_dates() else asof
+    cut30 = d10(pd.Timestamp(asof) - pd.Timedelta(days=30))
+    newly = {}                                           # id -> touch day, saved below (live list, latest day only)
     for it in _load(mode):
         if it["armed_on"] > asof:
             continue                                     # armed after the replay date: hide
@@ -765,23 +770,40 @@ def armed_view(mode, asof):
                 continue
             if mode == "live" and it.get("updated", "")[:10] >= asof:     # disarmed since the latest scan day
                 events.append({"kind": "disarmed", "ticker": it["ticker"], "id": it["id"], "pattern": it["pattern"]})
-            if it.get("updated", "")[:10] >= d10(pd.Timestamp(asof) - pd.Timedelta(days=30)) or mode == "replay":
-                hist.append(dict(row, state="DISARMED"))
-            continue
+            continue                                     # hand disarms no longer go to History
         if it["status"] == "watch":
             watch.append(row)
             continue
-        xd = _crossed_on(df, it, asof)                  # price fact only: no simulated fills / stops / R
-        row.update(state="CROSSED" if xd else "WAITING", crossed_on=xd,
+        if it["status"] == "touched":
+            xd = it.get("touched_on")
+            if xd and xd > asof:                        # viewing a day before it touched: it was still armed then
+                xd = None
+        else:
+            xd = _crossed_on(df, it, asof)              # price fact only: no simulated fills / stops / R
+            if xd and mode == "live" and asof == latest:
+                newly[it["id"]] = xd                    # auto-disarm: it triggered
+        row.update(state="TOUCHED" if xd else "WAITING", crossed_on=xd,
                    crossed_spy_ok=spy_gate(xd) if xd else None, since_cross=(last / trig - 1) if xd else None)
-        if xd == asof:                                  # the right panel's "What changed"
+        if xd == asof:                                  # touched on this day: Touched R1 + "What changed"
             events.append({"kind": "crossed", "ticker": it["ticker"], "id": it["id"], "pattern": it["pattern"],
                            "spy_ok": row["crossed_spy_ok"], "close_vs_trig": last / trig - 1})
-        active.append(row)
+            touched.append(row)
+        elif xd:
+            if xd >= cut30:
+                hist.append(row)                        # touched on an earlier day: History
+        else:
+            active.append(row)
+    if newly:
+        with LOCK:                                      # re-read so a concurrent arm / disarm isn't lost
+            items = _load(mode)
+            for x in items:
+                if x["id"] in newly and x.get("status") == "armed":
+                    x.update(status="touched", touched_on=newly[x["id"]], updated=datetime.now().isoformat(timespec="seconds"))
+            _save(mode, items)
     active.sort(key=lambda x: x["armed_on"])
-    hist.sort(key=lambda x: x.get("updated") or "", reverse=True)
-    return {"active": active, "watch": watch, "history": hist, "events": events, "spy_ok": spy_gate(asof),
-            "settings": s, "asof": asof, "mode": mode}
+    hist.sort(key=lambda x: x.get("crossed_on") or "", reverse=True)
+    return {"active": active, "touched": touched, "watch": watch, "history": hist, "events": events,
+            "spy_ok": spy_gate(asof), "settings": s, "asof": asof, "mode": mode}
 
 
 def chart_payload(ticker, asof):

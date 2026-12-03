@@ -1067,14 +1067,15 @@ function renderNews(evs) {
   }).join("");
 }
 function histDate(a) { return a.status === "armed" ? a.crossed_on : (a.updated || "").slice(0, 10); }
-function histNote(a) {               // history: when it touched R1 (still armed) or when it was disarmed
+function histNote(a) {               // history: when it touched R1 (auto-disarmed then)
   const md = d => d ? d.slice(5, 10) : "";
-  if (a.status === "armed" && a.crossed_on) return crossNote(a);
+  if (a.crossed_on) return crossNote(a);
   return `disarmed ${md(a.updated)}`;
 }
 async function disarmNow(id, ticker, watch) {
   // instant: take it off the page first, then tell the server (the full refresh follows in the background)
-  if (S.armed) { S.armed.active = S.armed.active.filter(a => a.id !== id); S.armed.watch = S.armed.watch.filter(a => a.id !== id); }
+  if (S.armed) { S.armed.active = S.armed.active.filter(a => a.id !== id); S.armed.watch = S.armed.watch.filter(a => a.id !== id);
+                 S.armed.touched = (S.armed.touched || []).filter(a => a.id !== id); }
   decorate(); renderPanel(); renderTabs();
   if (S.tab === "armed" || filterOn()) render();
   drawToast(watch ? `${ticker} removed from watch` : `${ticker} disarmed`); setTimeout(() => drawToast(""), 1500);
@@ -1086,14 +1087,9 @@ function renderPanel() {
   const A = S.armed;
   // Armed R1 = not touched yet; "Touched R1" = a high reached R1 + 1¢ since arming (or the close is above it now).
   // Price only, no trades. Red-flag watch items are no longer shown in the panel (removed 2026-11-30).
-  // Touched R1 = touched on THIS day (or above R1 without a touch since arming); a touch on an earlier day moves the
-  // flag to History (still armed until you disarm it; ✕ there disarms). History keeps 30 days.
-  const cut30 = new Date(Date.parse(S.date) - 30 * 864e5).toISOString().slice(0, 10);
-  const oldTouch = a => !!a.crossed_on && a.crossed_on < S.date;
-  const isAbove = a => !oldTouch(a) && (a.crossed_on === S.date || (a.pct_to_r1 != null && a.pct_to_r1 < 0));
-  const above = A.active.filter(isAbove), below = A.active.filter(a => !isAbove(a) && !oldTouch(a));
-  const hist = A.active.filter(a => oldTouch(a) && a.crossed_on >= cut30).concat(A.history)
-    .sort((x, y) => (histDate(y) || "").localeCompare(histDate(x) || ""));
+  // Armed R1 = still waiting; Touched R1 = touched on this day (auto-disarmed by the server); History = touched on an
+  // earlier day (last 30 days). Hand disarms aren't listed.
+  const below = A.active.slice(), above = (A.touched || []).slice(), hist = (A.history || []).slice();
   $("nActive").textContent = below.length; $("nAbove").textContent = above.length; $("nHist").textContent = hist.length;
   // mini charts are rebuilt only when the set of armed flags (or the date) changes; otherwise just the text refreshes,
   // so zoom and drawings-in-progress survive the refresh that runs every time the window regains focus
@@ -1123,7 +1119,7 @@ function renderPanel() {
       return;
     }
     const b = e.target.closest("[data-dis]"); if (!b) return;
-    const it = A.active.concat(A.watch).find(a => a.id === b.dataset.dis);
+    const it = A.active.concat(A.watch, A.touched || []).find(a => a.id === b.dataset.dis);
     if (it && confirm(`Disarm ${it.ticker}?`)) await disarmNow(it.id, it.ticker, it.status === "watch");
   };
 }

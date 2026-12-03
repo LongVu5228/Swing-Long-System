@@ -92,11 +92,12 @@ P123 pull, then the bars update.
     ticker to jump to its card.
   - **Armed R1:** every armed flag. Crossed ones show "✓ mm-dd ±x%" (the close vs the trigger) instead of the distance
     to R1.
-  - **Touched R1:** armed flags that touched R1 + 1¢ on the day shown (or that are above R1 with no touch since
-    arming). This replaced the "Watch only (red flags)" section (red-flag watch items are no longer shown in the panel).
-    The feed and the Summary page say "touched R1" too.
-  - **History (last 30 days):** flags that touched on an EARLIER day ("✓ mm-dd ±x%"; still armed, ✕ disarms them),
-    plus disarmed flags. Newest first.
+  - **Auto-disarm (2026-12-03):** the first touch of R1 + 1¢ after arming sets the flag to `status: "touched"` with
+    `touched_on`. Only the Live list on the latest day is changed; replay is classified the same way but never saved.
+  - **Touched R1:** flags that touched on the day shown.
+  - **History (last 30 days):** flags that touched on an earlier day, newest first. Hand disarms are no longer listed.
+  - Re-arming a touched ticker creates a new flag. There's no automatic re-try (the strategy allows one; open
+    question for the DAS bot).
   - **Summary page:** a "R1 crosses" line replaces the old trade events, with the same SPY note.
   - Opening the page always lands on the Today view.
 - **→ Backlog on Today too (2026-12-01):** the "→ Backlog" button is on Today cards as well as graduates. It hides
