@@ -726,7 +726,11 @@ if __name__ == "__main__":
             time.sleep(30 * 60)
             try:
                 import p123_daily
-                if p123_daily.missing_days():
+                from htf_backtest import market_store as MS
+                import screener_data as SD
+                cov = MS.coverage()
+                # a new P123 day is due, or the all-stock store fell behind the scans (e.g. a failed update)
+                if p123_daily.missing_days() or (cov and SD.scan_dates() and cov[1] < SD.scan_dates()[-1]):
                     _store_update()
             except Exception as exc:  # noqa: BLE001
                 print("P123 re-check skipped:", exc)

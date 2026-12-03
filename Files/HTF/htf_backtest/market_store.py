@@ -49,7 +49,7 @@ def _save_state(s):
     os.makedirs(STORE, exist_ok=True)
     with open(STATE + ".tmp", "w", encoding="utf-8") as fh:
         json.dump(s, fh)
-    os.replace(STATE + ".tmp", STATE)
+    _replace(STATE + ".tmp", STATE)
 
 
 def fetch_day(d: str) -> pd.DataFrame:
@@ -74,7 +74,20 @@ def _write_year(y, df):
     os.makedirs(STORE, exist_ok=True)
     tmp = _year_path(y) + ".tmp"
     pq.write_table(tbl, tmp, row_group_size=20_000, compression="zstd")
-    os.replace(tmp, _year_path(y))
+    _replace(tmp, _year_path(y))
+
+
+def _replace(src, dst, tries=20):
+    """os.replace with retries: on Windows the swap fails (WinError 5) while another process (a second server, a
+    test copy, a reader) has the year file open; that usually clears within seconds."""
+    import time
+    for k in range(tries):
+        try:
+            return os.replace(src, dst)
+        except PermissionError:
+            if k == tries - 1:
+                raise
+            time.sleep(0.5 * (k + 1))
 
 
 def _merge(new: pd.DataFrame):
