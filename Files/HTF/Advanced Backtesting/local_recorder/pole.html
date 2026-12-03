@@ -135,6 +135,9 @@ function status(s) { $("status").textContent = s; }
 
 // ---------------- left: tickers
 async function loadList() { LIST = await getJSON("/api/pole/tickers"); renderList(); }
+// keep the left list in step with the server (another tab / window, or a long-open page): on focus + every ticker open
+async function syncList() { try { const L = await getJSON("/api/pole/tickers"); if (L.length) { LIST = L; renderList(); } } catch (e) {} }
+window.addEventListener("focus", syncList);
 function visibleList() {
   const q = $("search").value.trim().toUpperCase(), f = $("filt").value;
   return LIST.filter(r => (!q || r.ticker.toUpperCase().includes(q) || String(r.row) === q) &&
@@ -159,6 +162,7 @@ function renderList() {
 
 // ---------------- ticker / flag
 async function openTicker(t, k = null) {
+  syncList();
   flags = await getJSON("/api/pole/flags?t=" + encodeURIComponent(t));
   cur = t; $("tbox").textContent = t;
   const first = k !== null ? flags.findIndex(f => f.k === k) : flags.findIndex(f => !isDone(f.saved));
