@@ -102,6 +102,15 @@
   .num.cap { background:#eef0f3; color:#2a2e39; } .num.adr { background:#eef0f3; color:#2a2e39; }
   .card .hd .nums { margin-left:auto; display:inline-flex; gap:4px; align-items:center; }
   .card .hd .lists { display:inline-flex; gap:3px; margin-right:2px; }
+  .card .hd .info { cursor:default; font-size:14px; line-height:1; padding:0 2px; opacity:.75; }
+  .card .hd .info:hover { opacity:1; }
+  .card .hd .infodata { display:none; }
+  #infoPop { position:fixed; display:none; z-index:200; background:#fff; color:var(--fg); border:1px solid var(--line);
+             border-radius:6px; box-shadow:0 4px 14px rgba(0,0,0,.15); padding:6px 9px; font-size:12px; white-space:nowrap; pointer-events:none; }
+  #infoPop .ihd { font-weight:700; margin-bottom:4px; }
+  #infoPop .irow { display:flex; align-items:center; gap:8px; margin:3px 0; }
+  #infoPop .irow b { width:56px; color:var(--muted); font-weight:600; font-size:11px; }
+  #infoPop .lists { display:inline-flex; gap:3px; }
   .card .hd .badges { display:inline-flex; gap:3px; align-items:center; }
   .card .hd .when { flex:1 1 0; min-width:0; white-space:nowrap; }   /* shrinks (ellipsis) so the number boxes stay on line 1 */
   .card .hd .when { color:var(--muted); font-size:11px; overflow:hidden; text-overflow:ellipsis; }
@@ -934,14 +943,20 @@ function header(it) {
   const url = `/chart?t=${encodeURIComponent(it.ticker)}&asof=${S.date}&mode=${mode()}`;
   // left: ticker, list chips, WATCH/ARMED (and "last on" in Graduates / Backlog); right: gain, market cap, ADR
   const tagBtn = `<button class="mini-btn tagbtn" data-tag="${it.ticker}" title="Tag ${it.ticker} (UT / DT / your own)">🏷</button>`;
-  // left: ticker, ARMED / WATCH, your tags  |  right: 1M / 3M / 6M lists, market cap, ADR, tag button
-  const nums = x => `<span class="nums"><span class="lists" data-t="${it.ticker}"></span>` + (x.mktcap != null ? `<span class="num cap">${fmt.cap(x.mktcap)}</span>` : "") +
-                    (x.adr != null ? `<span class="num adr" title="ADR (average daily range)">${(x.adr < 1 ? x.adr * 100 : x.adr).toFixed(1)}%</span>` : "") + tagBtn + `</span>`;
+  // left: ticker, ARMED / WATCH, your tags  |  right: red R1 chip (touched today), ⓘ, tag button.
+  // 2026-12-03: 1M / 3M / 6M lists, market cap, ADR and "last on" moved behind the ⓘ (shown on hover)
+  const nums = (x, extra = "") => `<span class="nums"><span class="r1slot" data-t="${it.ticker}"></span>` +
+    `<span class="info" data-t="${it.ticker}">ⓘ<span class="infodata">` +
+    `<div class="irow"><b>Lists</b><span class="lists" data-t="${it.ticker}"></span></div>` +
+    (x.mktcap != null ? `<div class="irow"><b>Mkt cap</b><span class="num cap">${fmt.cap(x.mktcap)}</span></div>` : "") +
+    (x.adr != null ? `<div class="irow"><b>ADR</b><span class="num adr">${(x.adr < 1 ? x.adr * 100 : x.adr).toFixed(1)}%</span></div>` : "") +
+    extra + `</span></span>` + tagBtn + `</span>`;
   let meta;
   if (S.tab === "drawn") meta = `<span class="when" title="last drawing ${it.drawn.last_drawn.replace("T", " ")}">drawn ${it.drawn.last_drawn.slice(5, 10)} · ${it.drawn.n} line${it.drawn.n === 1 ? "" : "s"}</span>` +
                                 nums(it);
   else if (S.tab === "armed") meta = `<span class="meta">R1 ${fmt.px(it.armed.r1)} · armed ${it.armed.armed_on.slice(5)}</span>` + nums(it.armed);
-  else if (S.view === "grads" || S.view === "backlog" || (S.view === "both" && it.src === "grad")) meta = `<span class="when" title="last on the list ${it.last_seen}, ${it.days_on} days on it">last ${it.last_seen.slice(2)} · ${it.days_on}d</span>` + nums(it);
+  else if (S.view === "grads" || S.view === "backlog" || (S.view === "both" && it.src === "grad"))
+    meta = nums(it, `<div class="irow"><b>Last on</b><span>${it.last_seen} · ${it.days_on} days on a list</span></div>`);
   else meta = nums(it);
   // Graduates: send a ticker you don't expect to set up soon to the Backlog (it comes back by itself if it hits a scan
   // again); Backlog: undo for the ones you moved
@@ -984,8 +999,11 @@ function decorate() {
   const hit = new Map(((S.armed && S.armed.touched) || []).map(a => [a.ticker, a]));
   document.querySelectorAll(".lists").forEach(el => {       // right side: which lists (today / was on)
     const t = el.dataset.t, h = hit.get(t);
-    el.innerHTML = (h ? `<span class="chip r1hit" title="Touched R1 ${fmt.px(h.r1)} on ${h.crossed_on} (auto-disarmed)">R1</span> ` : "") + (badges[t] || []).map(w => `<span class="chip w${w}" title="on the ${w} list today">${w}</span>`).join(" ") +
-      (badges[t] ? "" : (gb[t] || []).map(w => `<span class="chip w${w} grad" title="was on the ${w} list">${w}</span>`).join(" "));
+    el.innerHTML = (badges[t] || []).map(w => `<span class="chip w${w}" title="on the ${w} list today">${w}</span>`).join(" ") +
+      (badges[t] ? "" : (gb[t] || []).map(w => `<span class="chip w${w} grad" title="was on the ${w} list">${w}</span>`).join(" ")) ||
+      `<span style="color:var(--muted)">none</span>`;
+    const slot = el.closest(".card") && el.closest(".card").querySelector(".r1slot");
+    if (slot) slot.innerHTML = h ? `<span class="chip r1hit" title="Touched R1 ${fmt.px(h.r1)} on ${h.crossed_on} (auto-disarmed)">R1</span>` : "";
   });
   document.querySelectorAll(".badges").forEach(el => {     // left side, right after the ticker: ARMED / WATCH, then your tags
     const t = el.dataset.t, a = armedFor(t);
@@ -998,7 +1016,23 @@ function decorate() {
   });
   S.charts.forEach(drawArmed);
   (S.sumCharts || []).forEach(h => drawArmed({h, ticker: h.ticker}));
+  recolorDrawings();                                         // line colors follow the (re)tagged / armed pattern
 }
+DRAW.colorFor = t => patternOf(t);
+
+// ⓘ on a grid card: hover shows its lists / market cap / ADR / last-on in a floating box (the header clips overflow)
+(() => {
+  const pop = document.createElement("div"); pop.id = "infoPop"; document.body.appendChild(pop);
+  document.addEventListener("mouseover", e => {
+    const i = e.target.closest && e.target.closest(".info");
+    if (!i) { pop.style.display = "none"; return; }
+    pop.innerHTML = `<div class="ihd">${i.dataset.t}</div>` + i.querySelector(".infodata").innerHTML;
+    pop.style.display = "block";
+    const r = i.getBoundingClientRect(), w = pop.offsetWidth;
+    pop.style.left = Math.max(4, Math.min(window.innerWidth - w - 4, r.right - w)) + "px";
+    pop.style.top = (r.bottom + 4) + "px";
+  });
+})();
 
 // the setup a card's header is colored by: your pattern tag first (so retagging recolors it), else the armed pattern
 const TAG_PAT = [["BPF", "Big Perfect Flag"], ["BG", "Big Green Flag"], ["PF", "Perfect HTF"], ["SG", "Green HTF"]];
@@ -1142,7 +1176,7 @@ async function buildMini(a) {
     await drawingsLoad([a.ticker]);
     if (!el.isConnected) return;
     const h = buildChart(el, p, S.ptf || "1M", {small: true});
-    h.addR1(a.r1, "R1");
+    h.addR1(a.r1, "R1", COL.r1, 2, true);              // label on the left: the last-price label owns the right axis
     attachDrawings(h, a.ticker);
     enableDblArm(h, a.ticker);
     S.minis.push(h);

@@ -106,11 +106,36 @@ function buildChart(el, payload, tf, opts = {}) {
     if (n) chart.timeScale().setVisibleLogicalRange({from: Math.max(-1, n - want), to: n + Math.max(4, Math.round(want * 0.12))});
     chart.priceScale("right").applyOptions({autoScale: true});
   };
-  h.addR1 = (price, title, color = COL.r1, style = 2) => {
-    const pl = candles.createPriceLine({price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title});
-    h.priceLines.push(pl); return pl;
+  // left = true: no label on the price axis (where the last-price label sits); the label is drawn at the chart's LEFT
+  // edge instead, following the line as the chart pans / zooms (right-panel mini charts, 2026-12-03)
+  h.labels = [];
+  h.addR1 = (price, title, color = COL.r1, style = 2, left = false) => {
+    const pl = candles.createPriceLine({price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: !left, title: left ? "" : title});
+    h.priceLines.push(pl);
+    if (left) {
+      if (getComputedStyle(el).position === "static") el.style.position = "relative";
+      const d = document.createElement("div");
+      d.textContent = `${title} ${fmt.px(price)}`;
+      d.style.cssText = `position:absolute;left:2px;z-index:3;pointer-events:none;background:${color};color:#fff;` +
+                        "font:600 10px -apple-system,Segoe UI,sans-serif;padding:0 4px;border-radius:2px;line-height:15px;display:none";
+      el.appendChild(d);
+      h.labels.push({d, price});
+      h.placeLabels();
+    }
+    return pl;
   };
-  h.clearR1 = () => { h.priceLines.forEach(p => candles.removePriceLine(p)); h.priceLines = []; };
+  h.placeLabels = () => requestAnimationFrame(() => {
+    for (const {d, price} of h.labels) {
+      const y = candles.priceToCoordinate(price);
+      d.style.display = y == null || y < 0 || y > el.clientHeight - 30 ? "none" : "block";
+      if (y != null) d.style.top = (y - 8) + "px";
+    }
+  });
+  h.clearR1 = () => { h.priceLines.forEach(p => candles.removePriceLine(p)); h.priceLines = [];
+                      h.labels.forEach(x => x.d.remove()); h.labels = []; };
+  chart.timeScale().subscribeVisibleLogicalRangeChange(() => { if (h.labels.length) h.placeLabels(); });
+  el.addEventListener("wheel", () => { if (h.labels.length) h.placeLabels(); }, {passive: true});
+  el.addEventListener("pointermove", e => { if (h.labels.length && e.buttons) h.placeLabels(); });
 
   function snap(d) {   // first bar time on/after d in the current series (weekly-safe)
     const b = h.bars.find(x => x[0] >= d);
@@ -150,6 +175,7 @@ function buildChart(el, payload, tf, opts = {}) {
     if (!el.isConnected) return ro.disconnect();
     if (w > 0 && w !== lastW && !touched) requestAnimationFrame(() => h.reset());
     lastW = w;
+    if (h.labels.length) h.placeLabels();
   });
   ro.observe(el);
   requestAnimationFrame(() => { if (!touched && el.clientWidth > 0) h.reset(); });
@@ -166,6 +192,20 @@ function buildChart(el, payload, tf, opts = {}) {
 const DRAW = {store: new Map(), handles: new Set(), active: null, mode: null, first: null, lastDraw: 0, sel: null, drag: null};
 const DRAW_COLOR = "#2962ff";        // horizontal lines
 const TREND_COLOR = "#9e9e9e";       // trendlines: gray (2026-11-30)
+// 2026-12-03: drawn lines (trendlines + horizontals) take the chart's pattern color, small = light, big = dark.
+// The pattern is your tag first (PF / BPF / SG / BG), else the armed pattern; none (untagged, UT, DT) = the defaults.
+const LINE_PAT = {"Perfect HTF": "#9575cd", "Big Perfect Flag": "#4a2a8c", "Green HTF": "#66bb6a", "Big Green Flag": "#1b5e20",
+                  "Red HTF": "#e57373", "Big Red Flag": "#b71c1c"};
+const LINE_TAG_PAT = [["BPF", "Big Perfect Flag"], ["BG", "Big Green Flag"], ["PF", "Perfect HTF"], ["SG", "Green HTF"]];
+function patternFrom(tags, armedPattern) {
+  const m = LINE_TAG_PAT.find(([k]) => (tags || []).includes(k));
+  return m ? m[1] : (armedPattern || null);
+}
+DRAW.colorFor = null;                // each page sets it: ticker -> pattern name (or null)
+function lineColor(t, dflt) { const p = DRAW.colorFor && DRAW.colorFor(t); return (p && LINE_PAT[p]) || dflt; }
+function recolorDrawings() {         // after a tag / arm change: redraw only the charts whose color changed
+  for (const h of DRAW.handles) if (h.renderDrawings && lineColor(h.ticker, TREND_COLOR) !== h.dColor) h.renderDrawings();
+}
 
 async function drawingsLoad(tickers, force = false) {
   const need = [...new Set(tickers)].filter(t => force || !DRAW.store.has(t));
@@ -248,15 +288,17 @@ function attachDrawings(h, ticker) {
     h.dseries.forEach(s => h.chart.removeSeries(s)); h.dseries = []; h.dsByIdx = {};
     h.dlines.forEach(l => h.candles.removePriceLine(l)); h.dlines = [];
     const selI = DRAW.sel && DRAW.sel.h === h ? DRAW.sel.i : -1;
+    const tc = lineColor(ticker, TREND_COLOR), hc = lineColor(ticker, DRAW_COLOR);
+    h.dColor = tc;
     (DRAW.store.get(ticker) || []).forEach((d, i) => {
       const sel = i === selI;
       if (d.type === "hline") {
-        h.dlines.push(h.candles.createPriceLine({price: d.price, color: DRAW_COLOR, lineWidth: sel ? 3 : 1, lineStyle: 0,
+        h.dlines.push(h.candles.createPriceLine({price: d.price, color: hc, lineWidth: sel ? 3 : 1, lineStyle: 0,
                                                  axisLabelVisible: true, title: sel ? "selected" : ""}));
       } else if (d.type === "trend") {
         const ta = mapT(d.a[0]), tb = mapT(d.b[0]);
         if (!ta || !tb || ta === tb) return;             // outside this chart's dates (e.g. a later replay date)
-        const s = h.chart.addLineSeries({color: TREND_COLOR, lineWidth: sel ? 4 : 3, lastValueVisible: false,
+        const s = h.chart.addLineSeries({color: tc, lineWidth: sel ? 4 : 3, lastValueVisible: false,
                                          priceLineVisible: false, crosshairMarkerVisible: false,
                                          pointMarkersVisible: sel, pointMarkersRadius: 4, autoscaleInfoProvider: () => null});
         s.setData(seg([ta, d.a[1]], [tb, d.b[1]]));

@@ -125,6 +125,11 @@ async function loadExisting() {
   } else {
     $("formTitle").textContent = "Arm a flag"; $("disarm").style.display = "none";
   }
+  // (re-read after every arm / disarm: arming swaps the pattern tag)
+  // drawn lines take the pattern color (tag first, else the armed pattern), like the screener
+  try { S.tags = (await getJSON("/api/scr/tags")).tickers[T] || []; } catch (e) { S.tags = []; }
+  DRAW.colorFor = () => patternFrom(S.tags, S.existing && S.existing.pattern);
+  recolorDrawings();
   update();
 }
 function onClick(param) {
