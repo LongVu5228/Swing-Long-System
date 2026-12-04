@@ -420,6 +420,13 @@ async function init() {
     await postJSON("/api/scr/backlog_move", {ticker: b.dataset.mv, asof: S.date, undo: !!b.dataset.undo});
     await reloadLists();
   });
+  $("grid").addEventListener("click", async e => {        // "→ UT": swap the DT tag for UT
+    const b = e.target.closest(".dt2ut"); if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const t = b.dataset.ut;
+    await saveTags(t, [...new Set(tagsOf(t).map(x => x === "DT" ? "UT" : x))]);
+    flushTags();
+  });
   // WATCH / ARMED chip on a grid chart: click to remove from watch / disarm; the right panel refreshes
   $("grid").addEventListener("click", async e => {
     const c = e.target.closest(".chip.rm"); if (!c) return;
@@ -969,7 +976,8 @@ function header(it) {
   if (!SPECIAL.has(S.tab) && S.view === "backlog" && S.backlog && S.backlog.moved.includes(it.ticker))
     mv = `<button class="mini-btn mv" data-mv="${it.ticker}" data-undo="1" title="Undo the move">↩ ${S.data && S.data.badges[it.ticker] ? "Today" : "Graduates"}</button>`;
   const src = S.view === "both" ? `<span class="chip src ${it.src}" title="${it.src === "today" ? "On a list today" : "Graduate: on a list in the last 63 sessions"}">${it.src === "today" ? "TODAY" : "GRAD"}</span>` : "";
-  return `<a class="tk" href="${url}" target="_blank" rel="noopener">${it.ticker}</a>${src}<span class="badges" data-t="${it.ticker}"></span>` + mv + meta;
+  return `<a class="tk" href="${url}" target="_blank" rel="noopener">${it.ticker}</a>${src}<span class="badges" data-t="${it.ticker}"></span>` + mv +
+         `<span class="utslot" data-t="${it.ticker}"></span>` + meta;
 }
 async function loadChart(slot) {
   if (slot.h || slot.loading) return;
@@ -1015,6 +1023,11 @@ function decorate() {
                  ` title="${x.pattern}, R1 ${fmt.px(x.r1)} -- click to ${x.status === "watch" ? "remove from watch" : "disarm"}">` +
                  `${x.status === "watch" ? "WATCH" : "ARMED"} ${CHIP_PAT(x.pattern)} ✕</span>`).join("") +
       tagsOf(t).map(x => ` <span class="tag ${x.replace("/", "")}">${x}</span>`).join("");
+  });
+  // DT-tagged cards: a one-click "→ UT" next to the Backlog button (2026-12-03)
+  document.querySelectorAll(".utslot").forEach(el => {
+    el.innerHTML = tagsOf(el.dataset.t).includes("DT")
+      ? `<button class="mini-btn dt2ut" data-ut="${el.dataset.t}" title="Change the DT tag to UT">→ UT</button>` : "";
   });
   S.charts.forEach(drawArmed);
   (S.sumCharts || []).forEach(h => drawArmed({h, ticker: h.ticker}));
