@@ -1332,3 +1332,37 @@ the strategy on dev; (2) looser annotation in the newer batch; (3) segment/regim
 population underperforms, not just the filtered strategy, so (1)/(2) are more likely than strategy overfit alone.
 **Verdict: do NOT go live at size. Next: a second held-out batch annotated live-style (screener replay mode, only
 data up to the arm date), spread across the alphabet, to separate hindsight annotation from a real edge.**
+
+## 42. Same-day re-try vs next-day re-try (2026-12-04)
+
+**Question:** after a losing stop-out, may the one re-try fire later the SAME session (at that day's 30-min trigger,
+after the exit bar), or must it wait for the next session (the rule behind every re-try number so far: mgmt.py,
+"no same-day re-entry")?
+
+**How it was tested.** Script: `htf_backtest/sameday_retry.py`. Output: `backtest_outputs/sameday_retry.parquet`.
+- **Setup:** dev sample; the FINAL strategy (30m / 0.75 ADR / 20ma_touch / ref ladder), same engine as mgmt.py.
+- **Scoring:** the FINAL view: skip red, SPY gate on every entry including re-tries, losses at R − 0.3.
+- **Sample:** 1,319 flags. 62 attempt-1 losers were dropped from every variant because their re-try minute data was missing.
+
+| Variant | Trades | Re-tries | Win % | EV/trade | R per flag | Total R | Max DD | Total/DD | EV ex top 5% |
+|---|---|---|---|---|---|---|---|---|---|
+| A no re-try | 1,319 | 0 | 31.9 | +0.448 | +0.448 | +590 | −35.0 | 16.9 | −0.17 |
+| B next day+ (current rule) | 2,018 | 699 | 29.7 | +0.343 | +0.525 | +693 | −50.6 | 13.7 | −0.27 |
+| **C same day, else next day** | 2,035 | 716 | 30.2 | +0.359 | **+0.554** | **+731** | −47.9 | 15.3 | −0.24 |
+| D same day only | 1,480 | 161 | 31.6 | +0.411 | +0.461 | +608 | −38.9 | 15.7 | −0.19 |
+
+**Same-day fills.** 161 of 960 losers re-filled the same day. Their raw R averaged +0.32 (29% win). On those same flags,
+the next-day rule re-entered 146 times, averaging +0.08 raw.
+
+**C vs B on the 161 flags where they differ:**
+- +0.24R per flag; 90% CI −0.15 to +0.61; P(> 0) = 0.87.
+- +38.5R total, but only +12.2R without the 3 biggest differences.
+- By era (same-day raw R): 2005–15 +0.74 (44), 2016–20 +0.28 (44), 2021–26 +0.10 (73). It fades in recent years.
+
+**Read.**
+- **Same-day:** C is a little better than B on every line, including drawdown, but the gain is small, rides on a few
+  big winners, fades in recent years, and the CI includes zero. That's not proven, just "not worse".
+- **Re-tries in general:** they add total R (+100R) but lower EV/trade and deepen drawdown (−35 → −48/−51R). No re-try
+  (A) has the best total/DD ratio.
+
+**Decision pending (user).**
