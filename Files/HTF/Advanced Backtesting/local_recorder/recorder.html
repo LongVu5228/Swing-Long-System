@@ -69,7 +69,7 @@
 <body>
 <div id="toolbar">
   <span id="tbox">—</span><span class="tf">D</span>
-  <span class="nav"><button id="prev" title="Previous ticker (P)">◀ Prev <kbd>P</kbd></button><button id="next" title="Next ticker (N); a ticker with no flags is saved as 'no flags'">Next <kbd>N</kbd> ▶</button><button id="fit" title="Fit the chart (Z)">Fit chart <kbd>Z</kbd></button></span>
+  <span class="nav"><button id="prev" title="Previous ticker (P)">◀ Prev <kbd>P</kbd></button><button id="next" title="Next ticker (N); a ticker with no flags is saved as 'no flags'">Next <kbd>N</kbd> ▶</button><button id="noNext" title="Save this ticker as 'no flags' and open the next one (X)" style="color:#c8102e">No flags, next <kbd>X</kbd></button><button id="fit" title="Fit the chart (Z)">Fit chart <kbd>Z</kbd></button></span>
   <span class="nav"><button id="z1y" title="Zoom out to ~1 year around the middle of the current view (Y)">1Y <kbd>Y</kbd></button><button id="z2y" title="Zoom out to ~2 years around the middle of the current view (U)">2Y <kbd>U</kbd></button></span>
   <span class="nav"><button id="scanPrev" title="Jump back to the previous scanner streak, keeping your zoom ([)">◀ Prev scanner <kbd>[</kbd></button><button id="scanNext" title="Jump to the next scanner streak (the next time it's on the 1M / 3M / 6M list), keeping your zoom, centered (])">Next scanner <kbd>]</kbd> ▶</button></span>
   <span class="warnbar" id="warn"></span>
@@ -101,7 +101,7 @@
       <kbd>3</kbd> Perfect, <kbd>4</kbd> Big Green, <kbd>6</kbd> Big Perfect, <kbd>0</kbd> Auto act on the selected card.<br>
       <b>Click a card</b> to redo that flag from click 1 (click it again or <kbd>Esc</kbd> to cancel). ✕ deletes it.
       <kbd>S</kbd>/<kbd>C</kbd>/<kbd>E</kbd>/<kbd>R</kbd> re-click just one field of the selected card.<br>
-      <kbd>N</kbd> next ticker (no flags → saved as "no flags") · <kbd>P</kbd> previous · <kbd>Z</kbd> fit ·
+      <kbd>N</kbd> next ticker (no flags → saved as "no flags") · <kbd>X</kbd> no flags, next · <kbd>P</kbd> previous · <kbd>Z</kbd> fit ·
       <kbd>Y</kbd>/<kbd>U</kbd> 1Y/2Y · <kbd>[</kbd>/<kbd>]</kbd> scanner jumps · <kbd>Del</kbd> deletes the selected flag ·
       <kbd>H</kbd> scanner flagpole highs.<br>
       <b>Trendline:</b> right-click the start, right-click the end (Esc cancels). Shared with the screener; hover a line + <kbd>Del</kbd> removes it.
@@ -463,6 +463,15 @@ async function go(dir) {
 document.getElementById("prev").onclick = () => go(-1);
 document.getElementById("fit").onclick = () => fitChart();
 document.getElementById("next").onclick = () => go(1);
+async function noFlagsNext() {     // X: mark "no flags" (even if reviewed before) and move on
+  if (!cur) return;
+  if (draft >= 0) { cancelDraft(); }
+  if (flags.length && !confirm(`${cur} has ${flags.length} flag(s). Delete them and mark it 'no flags'?`)) { renderFlags(); return; }
+  flags = []; sel = -1; oneField = null; renderFlags();
+  await save(true, true);
+  go(1);
+}
+document.getElementById("noNext").onclick = noFlagsNext;
 // ---- quick zoom (1Y / 2Y around the current view's middle) + jump to the next / previous scanner streak ----
 function viewRange() { const r = chart.timeScale().getVisibleLogicalRange(); return r ? [r.from, r.to] : [0, bars.length]; }
 function centerOn(mid, span) {
@@ -504,6 +513,7 @@ document.addEventListener("keydown", e => {
   else if (e.key === "]") jumpScanner(1); else if (e.key === "[") jumpScanner(-1);
   else if ((k === "delete" || k === "backspace") && nearestDrawing() >= 0) { e.preventDefault(); dlist.splice(nearestDrawing(), 1); renderDrawings(); saveDrawings(); status("line removed"); }
   else if ((k === "delete" || k === "backspace") && sel >= 0) { e.preventDefault(); deleteFlag(sel); }
+  else if (k === "x") noFlagsNext();
   else if (k === "n") go(1); else if (k === "p") go(-1); else if (k === "z") fitChart();
   else if (k === "h") { showHH = !showHH; status(showHH ? "showing scanner flagpole highs (H to hide)" : "flagpole highs hidden"); }
 });
