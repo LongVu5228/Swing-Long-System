@@ -1366,3 +1366,37 @@ the next-day rule re-entered 146 times, averaging +0.08 raw.
   (A) has the best total/DD ratio.
 
 **Decision (user, 2026-12-04): C, same-day re-try allowed, else the next 10 sessions.** VPS spec §6 and FINAL updated.
+
+## 43. Hand-marked poles, full dev sample + PRE-REGISTERED hold-out rule (2026-12-04)
+
+All 3,909 dev flags have a hand-marked pole in /pole: start low and top high, clicked on charts cut at the flag's
+confirmation day. That covers all 1,383 FINAL-view dev trades (no red, SPY gate, losses -1.3R), EV +0.38R.
+Pole = start..top. Pullback = top..flag start.
+
+| Measure (terciles) | low | mid | high | high - low (90% CI) | rank corr |
+|---|---|---|---|---|---|
+| Pole efficiency (ER) | +0.56R | +0.19R | +0.38R | -0.18 (-0.56..+0.21) | +0.03 |
+| Pole size % | +0.44R | +0.20R | +0.50R | +0.06 (-0.32..+0.44) | +0.14 |
+| Pole length (bars), cuts 12 / 21 | +0.24R | +0.21R | +0.69R | +0.45 (+0.06..+0.83) | -0.02 |
+| Pullback top -> flag | +0.37R | +0.32R | +0.45R | +0.08 (-0.30..+0.47) | +0.08 |
+
+- **ER, size and pullback: no edge.** Drop them.
+- **Pole length: the only lead, and it's a long-pole effect, not a smooth trend.** Up to 28 bars it's flat
+  (about +0.1 to +0.4R per bucket), then 28-40 bars +0.67R and 40+ bars +1.26R. Win rate rises only a little (28% -> 37%).
+  The extra comes mostly from big runners.
+- **Cut at 23 bars** (picked at the 2,379-pole check, so it's not independent of this sample):
+  - 425 trades at 23+ bars: +0.77R, 33% wins.
+  - 958 trades under 23 bars: +0.21R.
+  - Difference +0.56R (90% CI +0.18..+0.95). Without the top 3 of each group: +0.57 vs +0.15.
+  - Holds in every era: <=2017 +0.61, 2018-21 +0.31, 2022+ +0.72.
+- **The lead shrank as marking went on:** +1.62R at 836 poles, +0.65R at 2,379, +0.45R (tercile) at 3,909.
+  Treat it as optimistic.
+
+**PRE-REGISTERED hold-out test (fixed before any hold-out pole is marked):**
+- Sample: the 447 hold-out flags (DKS..ETSY), poles marked blind in /pole, same FINAL view and costs.
+- Rule: **pole length >= 23 bars** (top bar index minus start bar index).
+- Primary check: EV(>= 23) minus EV(< 23) is above 0. Also report the 90% CI, the win rates and the result without the top 3.
+- One test, no re-cutting. If it fails, pole length is not used.
+- Power warning: the hold-out has only ~150 trades, so a real +0.5R difference often won't come out clearly. A pass
+  supports using it as a ranking/size tilt. It is not proof.
+- Use if it passes: priority or size tilt toward long poles. Short poles stay tradeable (they're still +0.21R).
