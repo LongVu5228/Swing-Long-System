@@ -1157,16 +1157,9 @@ $("sheetUp").onclick = async () => {
   try {
     const p = await getJSON("/api/scr/sheet_preview");
     const nA = p.rows.filter(r => r[4] === "ARMED").length, nT = p.rows.length - nA;
-    const w = p.warnings.length ? "
-
-Warnings:
-- " + p.warnings.join("
-- ") : "";
-    if (!confirm(`Rewrite the HTF Entry Sheet for ${p.trade_day}?
-
-${nA} armed + ${nT} touched = ${p.rows.length} rows` +
-                 `
-Data as of the ${p.latest} close · SPY gate: ${p.spy_ok ? "OK" : p.spy_ok === false ? "BLOCKED" : "unknown"}${w}`)) {
+    const w = p.warnings.length ? "\n\nWarnings:\n- " + p.warnings.join("\n- ") : "";
+    if (!confirm(`Rewrite the HTF Entry Sheet for ${p.trade_day}?\n\n${nA} armed + ${nT} touched = ${p.rows.length} rows` +
+                 `\nData as of the ${p.latest} close · SPY gate: ${p.spy_ok ? "OK" : p.spy_ok === false ? "BLOCKED" : "unknown"}${w}`)) {
       m.textContent = ""; return;
     }
     m.textContent = "uploading…";
