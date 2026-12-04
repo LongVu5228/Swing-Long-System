@@ -268,7 +268,7 @@ function renderFlags() {
     const fld = (m, lab, v) => `<b>${lab}</b><span class="${m === nx ? "nx" : ""}">${v || (m === nx ? "click ▸" : "—")}</span>`;
     const pat = shownPat(f), isAuto = !(f.pattern && f.pattern !== "Auto");
     const chips = k === draft ? "" : `<div class="chips">` + CHIPS.map(([p, lab, c]) =>
-      `<button class="chip ${c}${pat === p ? " on" : ""}${pat === p && isAuto ? " auto" : ""}" data-p="${p}" title="${pat === p && !isAuto ? "Back to the auto pattern" : "Set " + p}">${lab}${pat === p && isAuto ? " (auto)" : ""}</button>`).join("") +
+      `<button class="chip ${c}${pat === p ? " on" : ""}${pat === p && isAuto ? " auto" : ""}" data-p="${p}" title="${pat === p ? (isAuto ? "Auto pattern" : "Back to the auto pattern") : "Set " + p}">${lab}</button>`).join("") +
       (isAuto && /Red/.test(pat) ? `<span class="pickpat">auto says ${pat}: pick one</span>` : isAuto && pat === "Auto" && f.start && f.conf && f.end ? `<span class="pickpat" style="color:var(--muted)">auto…</span>` : "") + `</div>`;
     d.innerHTML = `<button class="del" title="delete this flag">✕</button><b>Flag ${k+1}</b> ${k === draft ? `<span class="prob" style="color:var(--accent)">${redoBak ? "redoing" : "clicking"}</span>` : ""} ${pr.length ? `<span class="prob">${pr.join(" · ")}</span>` : ""}
       <div class="fields">${fld("start", "1. Start", f.start)}${fld("conf", "2. Conf", f.conf)}${fld("end", "3. End", f.end)}${fld("r1", "4. R1", f.r1 ? f.r1 + (r1p ? " @ " + r1p : "") : "")}</div>${chips}`;
