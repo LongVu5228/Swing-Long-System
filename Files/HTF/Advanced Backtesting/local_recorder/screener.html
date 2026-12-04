@@ -103,8 +103,8 @@
   .card .hd .nums { margin-left:auto; display:inline-flex; gap:4px; align-items:center; }
   .card .hd .lists { display:inline-flex; gap:3px; margin-right:2px; }
   .card .hd .utslot { display:inline-flex; gap:4px; }
-  .card .hd .qtag[data-tag="UT"] { color:#e65100; border-color:#ffb74d; }
-  .card .hd .qtag[data-tag="DT"] { color:#c62828; border-color:#ef9a9a; }
+  .card .hd .qtag[data-tag="UT"], .card .hd .dt2ut { color:#e65100; border-color:#ffb74d; }
+  .card .hd .qtag[data-tag="DT"], .card .hd .ut2dt { color:#c62828; border-color:#ef9a9a; }
   .card .hd .info { cursor:default; font-size:14px; line-height:1; padding:0 2px; opacity:.75; }
   .card .hd .info:hover { opacity:1; }
   .card .hd .infodata { display:none; }
@@ -428,6 +428,13 @@ async function init() {
     e.preventDefault(); e.stopPropagation();
     const t = b.dataset.ut;
     await saveTags(t, [...new Set(tagsOf(t).map(x => x === "DT" ? "UT" : x))]);
+    flushTags();
+  });
+  $("grid").addEventListener("click", async e => {        // "→ DT": swap the UT tag for DT
+    const b = e.target.closest(".ut2dt"); if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const t = b.dataset.dt;
+    await saveTags(t, [...new Set(tagsOf(t).map(x => x === "UT" ? "DT" : x))]);
     flushTags();
   });
   $("grid").addEventListener("click", async e => {        // Untagged view: "UT" / "DT" tags the card in one click
@@ -1035,11 +1042,13 @@ function decorate() {
   });
   // Quick-tag buttons next to Backlog: DT-tagged cards get "→ UT" (2026-12-03); with the Untagged filter on, untagged
   // cards get "UT" and "DT" (2026-12-04) -- tagging one drops it out of the Untagged view
-  const untaggedView = S.filter.has("Untagged");
+  const untaggedView = S.filter.has("Untagged"), utView = S.filter.has("UT");
   document.querySelectorAll(".utslot").forEach(el => {
     const t = el.dataset.t, tg = tagsOf(t);
     el.innerHTML = tg.includes("DT")
       ? `<button class="mini-btn dt2ut" data-ut="${t}" title="Change the DT tag to UT">→ UT</button>`
+      : utView && tg.includes("UT")              // UT filter on: a "→ DT" on UT cards, the mirror of "→ UT" (2026-12-04)
+        ? `<button class="mini-btn ut2dt" data-dt="${t}" title="Change the UT tag to DT">→ DT</button>`
       : untaggedView && !tg.length
         ? `<button class="mini-btn qtag" data-qt="${t}" data-tag="UT" title="Tag ${t} UT">UT</button>` +
           `<button class="mini-btn qtag" data-qt="${t}" data-tag="DT" title="Tag ${t} DT">DT</button>` : "";
