@@ -63,7 +63,10 @@
   #status { font-size:12px; margin-top:8px; color:var(--muted); }
   .row { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0; }
   kbd { background:#f0f3fa; border:1px solid #d1d4dc; border-radius:3px; padding:0 4px; font-size:11px; }
-  .help { color:var(--muted); font-size:12px; margin-top:10px; line-height:1.6; }
+  .helpwrap { position:relative; } .helpbtn { padding:2px 8px; font-size:13px; border-radius:12px; color:var(--muted); }
+  .help { display:none; position:absolute; right:0; top:30px; width:380px; z-index:50; background:#fff; border:1px solid var(--line);
+          border-radius:6px; box-shadow:0 4px 16px #0002; padding:10px 12px; color:var(--text); font-size:12px; line-height:1.6; }
+  .helpwrap:hover .help { display:block; }
   .warnbar { color:#c8102e; font-size:12px; }
 </style>
 </head>
@@ -76,6 +79,19 @@
   <span class="sp"></span>
   <span class="nav"><button id="scanPrev" title="Jump back to the previous scanner streak, keeping your zoom ([)">◀ Prev scanner <kbd>[</kbd></button><button id="scanNext" title="Jump to the next scanner streak (the next time it's on the 1M / 3M / 6M list), keeping your zoom, centered (])">Next scanner <kbd>]</kbd> ▶</button></span>
   <span class="nav"><button id="noNext" title="Save this ticker as 'no flags' and open the next one (X)" style="color:#c8102e">No flags, next <kbd>X</kbd></button><button id="next" title="Next ticker (N); a ticker with no flags is saved as 'no flags'">Next <kbd>N</kbd> ▶</button></span>
+  <span class="helpwrap"><button class="helpbtn" title="How the recorder works">ⓘ</button><div class="help">
+      <b>Click = record, drag = move the chart.</b> Each flag is 4 clicks: <b>1. Start</b> → <b>2. Confirmed</b> (HL or LL) →
+      <b>3. End</b> / reclaim end (= Confirmed for a failed lower low) → <b>4. R1 candle</b>. On the 4th click it saves, gets
+      an auto pattern, and the next click starts a new flag.<br>
+      Pattern chips on a card override the auto label (click the lit one again = back to auto); keys <kbd>1</kbd> Green,
+      <kbd>3</kbd> Perfect, <kbd>4</kbd> Big Green, <kbd>6</kbd> Big Perfect, <kbd>0</kbd> Auto act on the selected card.<br>
+      <b>Click a card</b> to redo that flag from click 1 (click it again or <kbd>Esc</kbd> to cancel). ✕ deletes it.
+      <kbd>S</kbd>/<kbd>C</kbd>/<kbd>E</kbd>/<kbd>R</kbd> re-click just one field of the selected card.<br>
+      <kbd>N</kbd> next ticker (no flags → saved as "no flags") · <kbd>X</kbd> no flags, next · <kbd>P</kbd> previous · <kbd>Z</kbd> fit ·
+      <kbd>Y</kbd>/<kbd>U</kbd> 1Y/2Y · <kbd>[</kbd>/<kbd>]</kbd> scanner jumps · <kbd>Del</kbd> deletes the selected flag ·
+      <kbd>H</kbd> scanner flagpole highs.<br>
+      <b>Trendline:</b> right-click the start, right-click the end (Esc cancels). Shared with the screener; hover a line + <kbd>Del</kbd> removes it.
+    </div></span>
 </div>
 <div id="body">
   <div id="side">
@@ -94,19 +110,6 @@
     <div id="step"></div>
     <div id="flags"></div>
     <div id="status"></div>
-    <div class="help">
-      <b>Click = record, drag = move the chart.</b> Each flag is 4 clicks: <b>1. Start</b> → <b>2. Confirmed</b> (HL or LL) →
-      <b>3. End</b> / reclaim end (= Confirmed for a failed lower low) → <b>4. R1 candle</b>. On the 4th click it saves, gets
-      an auto pattern, and the next click starts a new flag.<br>
-      Pattern chips on a card override the auto label (click the lit one again = back to auto); keys <kbd>1</kbd> Green,
-      <kbd>3</kbd> Perfect, <kbd>4</kbd> Big Green, <kbd>6</kbd> Big Perfect, <kbd>0</kbd> Auto act on the selected card.<br>
-      <b>Click a card</b> to redo that flag from click 1 (click it again or <kbd>Esc</kbd> to cancel). ✕ deletes it.
-      <kbd>S</kbd>/<kbd>C</kbd>/<kbd>E</kbd>/<kbd>R</kbd> re-click just one field of the selected card.<br>
-      <kbd>N</kbd> next ticker (no flags → saved as "no flags") · <kbd>X</kbd> no flags, next · <kbd>P</kbd> previous · <kbd>Z</kbd> fit ·
-      <kbd>Y</kbd>/<kbd>U</kbd> 1Y/2Y · <kbd>[</kbd>/<kbd>]</kbd> scanner jumps · <kbd>Del</kbd> deletes the selected flag ·
-      <kbd>H</kbd> scanner flagpole highs.<br>
-      <b>Trendline:</b> right-click the start, right-click the end (Esc cancels). Shared with the screener; hover a line + <kbd>Del</kbd> removes it.
-    </div>
   </div>
 </div>
 <script>
