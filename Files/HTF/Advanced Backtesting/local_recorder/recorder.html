@@ -50,6 +50,15 @@
   .fields b { color:var(--muted); font-weight:500; }
   .prob { color:#c8102e; font-size:11px; }
   select.pat { width:100%; margin-top:4px; background:#fff; color:var(--text); border:1px solid var(--line); padding:3px; border-radius:4px; }
+  .chips { display:flex; gap:4px; flex-wrap:wrap; margin-top:5px; }
+  .chip { padding:1px 7px; font-size:11px; border-radius:10px; background:#fff; }
+  .chip.g { color:#067a67; border-color:#08998166; } .chip.p { color:#7b1fa2; border-color:#9c27b066; }
+  .chip.g.on { background:#089981; color:#fff; } .chip.p.on { background:#9c27b0; color:#fff; }
+  .chip.auto { box-shadow:inset 0 0 0 1px currentColor; }
+  .flag .fields span.nx { background:#2962ff1a; color:var(--accent); font-weight:600; border-radius:3px; padding:0 3px; }
+  .flag.draft { border-color:var(--accent); border-style:dashed; }
+  .pickpat { color:#c8102e; font-size:11px; font-weight:600; }
+  #step { margin:8px 0 4px; padding:6px 8px; border-radius:6px; background:#2962ff12; color:var(--accent); font-weight:600; font-size:13px; }
   #status { font-size:12px; margin-top:8px; color:var(--muted); }
   .row { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0; }
   kbd { background:#f0f3fa; border:1px solid #d1d4dc; border-radius:3px; padding:0 4px; font-size:11px; }
@@ -81,22 +90,20 @@
   </div>
   <div id="panel">
     <div class="row"><button id="prev">◀ Prev <kbd>P</kbd></button><button id="next">Next <kbd>N</kbd> ▶</button><button id="fit">Fit chart <kbd>Z</kbd></button></div>
-    <div class="row"><button id="addFlag">+ New flag <kbd>F</kbd></button><button id="noFlags">No flags here</button></div>
-    <div class="row" id="modes">
-      <button data-m="start">1. Start <kbd>S</kbd></button><button data-m="conf">2. Confirmed <kbd>C</kbd></button>
-      <button data-m="end">3. End <kbd>E</kbd></button><button data-m="r1">4. R1 candle <kbd>R</kbd></button>
-    </div>
+    <div id="step"></div>
     <div id="flags"></div>
     <div id="status"></div>
     <div class="help">
-      Clicking the chart does nothing until you arm a field: <kbd>F</kbd> starts a new flag, or
-      <kbd>S</kbd>/<kbd>R</kbd>/<kbd>C</kbd>/<kbd>E</kbd> (or a button) re-sets one field of the selected flag.
-      While armed (blue button, crosshair cursor) each click fills the field and moves to the next empty one,
-      in the TradingView recorder's order: <b>1. Start</b> → <b>2. Confirmed</b> (HL or LL) → <b>3. End</b> / reclaim end
-      (= Confirmed for a failed lower low) → <b>4. R1 candle</b> (its high = the level). It stops by itself once all
-      four are set. <kbd>Esc</kbd> stops early.<br>
-      Pattern: <b>Auto</b> lets ingest classify it; <kbd>1</kbd> Green, <kbd>3</kbd> Perfect, <kbd>4</kbd> Big Green, <kbd>6</kbd> Big Perfect, <kbd>0</kbd> = Auto (no red flags).<br>
-      <kbd>Del</kbd> deletes the selected flag. <kbd>H</kbd> toggles the scanner's auto flagpole-high markers. Saves on every change; then run <code>ingest_exports.py</code>.
+      <b>Click = record, drag = move the chart.</b> Each flag is 4 clicks: <b>1. Start</b> → <b>2. Confirmed</b> (HL or LL) →
+      <b>3. End</b> / reclaim end (= Confirmed for a failed lower low) → <b>4. R1 candle</b>. On the 4th click it saves, gets
+      an auto pattern, and the next click starts a new flag.<br>
+      Pattern chips on a card override the auto label (click the lit one again = back to auto); keys <kbd>1</kbd> Green,
+      <kbd>3</kbd> Perfect, <kbd>4</kbd> Big Green, <kbd>6</kbd> Big Perfect, <kbd>0</kbd> Auto act on the selected card.<br>
+      <b>Click a card</b> to redo that flag from click 1 (click it again or <kbd>Esc</kbd> to cancel). ✕ deletes it.
+      <kbd>S</kbd>/<kbd>C</kbd>/<kbd>E</kbd>/<kbd>R</kbd> re-click just one field of the selected card.<br>
+      <kbd>N</kbd> next ticker (no flags → saved as "no flags") · <kbd>P</kbd> previous · <kbd>Z</kbd> fit ·
+      <kbd>Y</kbd>/<kbd>U</kbd> 1Y/2Y · <kbd>[</kbd>/<kbd>]</kbd> scanner jumps · <kbd>Del</kbd> deletes the selected flag ·
+      <kbd>H</kbd> scanner flagpole highs.
     </div>
   </div>
 </div>
@@ -107,7 +114,10 @@ const PCOL = {"Green HTF":"#089981","Big Green Flag":"#089981","Red HTF":"#f2364
               "Perfect HTF":"#9c27b0","Big Perfect Flag":"#9c27b0","Auto":"#787b86"};
 const ORDER = ["start","conf","end","r1"];        // same as the TradingView recorder: 1 Start, 2 Confirmed, 3 End, 4 R1 candle
 const MA = [[10,"#9c27b0",1],[20,"#ff9800",1],[200,"#2962ff",1]];
-let LIST = [], cur = null, info = null, bars = [], flags = [], sel = -1, mode = "start", armed = false, windows = null, byDate = {};
+let LIST = [], cur = null, info = null, bars = [], flags = [], sel = -1, windows = null, byDate = {};
+// clicker: always armed. draft = index of the flag being clicked (-1 = none: the next click starts a new one);
+// redoBak = that flag's old values while it's being redone (restored on Esc); oneField = S/C/E/R one-click fix.
+let draft = -1, redoBak = null, oneField = null;
 let maVals = {}, p123 = [], earnings = [], athRun = [], adr = [], showHH = false;
 
 const chart = LightweightCharts.createChart(document.getElementById("chart"), {
@@ -160,7 +170,7 @@ function renderList() {
 
 async function openTicker(t) {
   const j = await (await fetch("/api/ticker?t=" + encodeURIComponent(t))).json();
-  cur = t; info = j.info; windows = j.windows; flags = j.flags || []; sel = flags.length ? 0 : -1; mode = "start"; armed = false;
+  cur = t; info = j.info; windows = j.windows; flags = j.flags || []; sel = -1; draft = -1; redoBak = null; oneField = null;
   p123 = j.p123 || []; earnings = j.earnings || [];
   bars = j.bars.map(([d,o,h,l,c,v]) => ({time:d, open:o, high:h, low:l, close:c, volume:v || 0}));
   byDate = {}; bars.forEach((b,i) => byDate[b.time] = i);
@@ -237,29 +247,55 @@ function updateLegend(i) {
 }
 chart.subscribeCrosshairMove(p => { const t = toStr(p.time); updateLegend(t && byDate[t] !== undefined ? byDate[t] : null); });
 
+const ORDER_LAB = {start:"1. Start", conf:"2. Confirmed", end:"3. End", r1:"4. R1 candle"};
+const CHIPS = [["Green HTF","Green","g"],["Perfect HTF","Perfect","p"],["Big Green Flag","Big Green","g"],["Big Perfect Flag","Big Perfect","p"]];
+function nextField(f) { return ORDER.find(m => !f[m]); }
+function stepText() {
+  if (!cur) return "pick a ticker";
+  if (oneField && sel >= 0) return `click: ${ORDER_LAB[oneField]} of flag ${sel + 1} (Esc cancels)`;
+  if (draft >= 0) return `flag ${draft + 1}${redoBak ? " (redo)" : ""} · click ${ORDER_LAB[nextField(flags[draft])]}`;
+  return `click ${ORDER_LAB.start} of a new flag` + (flags.length ? ` (flag ${flags.length + 1})` : "");
+}
 function renderFlags() {
   const el = document.getElementById("flags"); el.innerHTML = "";
   flags.forEach((f,k) => {
-    const d = document.createElement("div"); d.className = "flag" + (k === sel ? " sel" : "");
+    const d = document.createElement("div"); d.className = "flag" + (k === sel ? " sel" : "") + (k === draft ? " draft" : "");
     const r1p = f.r1 && byDate[f.r1] !== undefined ? bars[byDate[f.r1]].high.toFixed(2) : "";
-    const pr = problems(f);
-    d.innerHTML = `<button class="del" title="delete this flag">✕</button><b>Flag ${k+1}</b> ${pr.length ? `<span class="prob">${pr.join(" · ")}</span>` : ""}
-      <div class="fields"><b>1. Start</b><span>${f.start||"—"}</span><b>2. Conf</b><span>${f.conf||"—"}</span>
-      <b>3. End</b><span>${f.end||"—"}</span><b>4. R1</b><span>${f.r1||"—"} ${r1p ? "@ "+r1p : ""}</span></div>`;
-    const s = document.createElement("select"); s.className = "pat";
-    PATS.forEach(p => { if (NO_PICK.has(p) && f.pattern !== p) return;   // red only shows on an old flag that already has it
-      const o = document.createElement("option"); o.value = p;
-      o.textContent = p === "Auto" ? (f.auto ? `Auto → ${f.auto}` : "Auto (set Start, Confirmed, End)") : p;
-      if ((f.pattern||"Auto") === p) o.selected = true; s.appendChild(o); });
-    s.onchange = () => { f.pattern = s.value; save(); };
-    s.onclick = e => e.stopPropagation();
-    d.appendChild(s);
+    const pr = k === draft ? [] : problems(f);
+    const nx = k === draft ? nextField(f) : oneField && k === sel ? oneField : null;
+    const fld = (m, lab, v) => `<b>${lab}</b><span class="${m === nx ? "nx" : ""}">${v || (m === nx ? "click ▸" : "—")}</span>`;
+    const pat = shownPat(f), isAuto = !(f.pattern && f.pattern !== "Auto");
+    const chips = k === draft ? "" : `<div class="chips">` + CHIPS.map(([p, lab, c]) =>
+      `<button class="chip ${c}${pat === p ? " on" : ""}${pat === p && isAuto ? " auto" : ""}" data-p="${p}" title="${pat === p && !isAuto ? "Back to the auto pattern" : "Set " + p}">${lab}${pat === p && isAuto ? " (auto)" : ""}</button>`).join("") +
+      (isAuto && /Red/.test(pat) ? `<span class="pickpat">auto says ${pat}: pick one</span>` : isAuto && pat === "Auto" && f.start && f.conf && f.end ? `<span class="pickpat" style="color:var(--muted)">auto…</span>` : "") + `</div>`;
+    d.innerHTML = `<button class="del" title="delete this flag">✕</button><b>Flag ${k+1}</b> ${k === draft ? `<span class="prob" style="color:var(--accent)">${redoBak ? "redoing" : "clicking"}</span>` : ""} ${pr.length ? `<span class="prob">${pr.join(" · ")}</span>` : ""}
+      <div class="fields">${fld("start", "1. Start", f.start)}${fld("conf", "2. Conf", f.conf)}${fld("end", "3. End", f.end)}${fld("r1", "4. R1", f.r1 ? f.r1 + (r1p ? " @ " + r1p : "") : "")}</div>${chips}`;
+    d.querySelectorAll(".chip").forEach(b => b.onclick = e => { e.stopPropagation(); setPattern(k, b.dataset.p); });
     d.querySelector(".del").onclick = e => { e.stopPropagation(); deleteFlag(k); };
-    d.onclick = () => { sel = k; armed = false; renderFlags(); };
+    d.onclick = () => redoFlag(k);
     el.appendChild(d);
   });
-  document.querySelectorAll("#modes button").forEach(b => b.classList.toggle("on", armed && sel >= 0 && b.dataset.m === mode));
-  document.getElementById("chart").style.cursor = armed ? "crosshair" : "";
+  document.getElementById("step").textContent = stepText();
+  document.getElementById("chart").style.cursor = cur ? "crosshair" : "";
+}
+function setPattern(k, p) {
+  const f = flags[k]; if (!f) return;
+  f.pattern = (f.pattern === p) ? "Auto" : p;  // clicking the lit (hand-set) chip again = back to auto
+  sel = k; renderFlags(); save();
+}
+function cancelDraft() {
+  if (draft < 0) return;
+  if (redoBak) flags[draft] = redoBak; else flags.splice(draft, 1);
+  draft = -1; redoBak = null; sel = Math.min(sel, flags.length - 1);
+}
+function redoFlag(k) {             // card click: clear that flag and refill it with the next 4 clicks
+  oneField = null;
+  if (draft === k) { cancelDraft(); renderFlags(); status("redo cancelled"); return; }
+  cancelDraft();
+  const f = flags[k]; if (!f) { renderFlags(); return; }
+  redoBak = {...f};
+  flags[k] = {pattern: "Auto"}; draft = k; sel = k;
+  renderFlags(); status(`redo flag ${k + 1}: ${stepText()}`);
 }
 async function classifyFlag(f) {
   if (!(f.start && f.conf && f.end)) { f.auto = null; return; }
@@ -269,7 +305,8 @@ async function classifyFlag(f) {
 }
 const shownPat = f => (f.pattern && f.pattern !== "Auto") ? f.pattern : (f.auto || "Auto");
 function deleteFlag(k) {
-  flags.splice(k, 1); sel = Math.min(sel, flags.length - 1); armed = false; renderFlags(); save();
+  if (k === draft) { draft = -1; redoBak = null; } else if (draft > k) draft--;
+  oneField = null; flags.splice(k, 1); sel = Math.min(sel, flags.length - 1); renderFlags(); save();
 }
 function problems(f) {
   const p = [];
@@ -282,38 +319,77 @@ function problems(f) {
   return p;
 }
 
-// clicks only record while a field is armed (New flag, a field button, or S/R/C/E); otherwise they do nothing
-chart.subscribeClick(p => {
-  const t = toStr(p.time); if (!t || !cur || !armed || sel < 0) return;
-  const f = flags[sel]; f[mode] = t;
-  const nxt = ORDER.find(m => !f[m]);
-  if (nxt) mode = nxt; else armed = false;          // all four set -> stop recording
-  renderFlags(); save(); classifyFlag(f);
-});
+// always armed: a click (not a drag) records the next field; 4th click saves the flag
+function badClick(f, m, t) {
+  if (m === "start" && f.conf && t >= f.conf) return "Start has to be before Confirmed";
+  if (m === "conf" && f.start && t <= f.start) return `Confirmed has to be after the Start (${f.start})`;
+  if (m === "conf" && f.end && t > f.end) return "Confirmed can't be after the End";
+  if (m === "end" && f.conf && t < f.conf) return `End can't be before Confirmed (${f.conf}); a failed lower low = click the Confirmed candle`;
+  if (m === "r1" && f.conf && t > f.conf) return `the R1 candle can't be after Confirmed (${f.conf})`;
+  return null;
+}
+// Our own click detection: Lightweight Charts swallows a 2nd click that comes within 500 ms of the previous one
+// (double-click window), which would drop fast clicks. A press + release that moved < 5 px is a click; more = a drag.
+(() => {
+  const el = document.getElementById("chart"); let down = null;
+  el.addEventListener("pointerdown", e => { down = e.button === 0 ? [e.clientX, e.clientY] : null; }, true);
+  el.addEventListener("pointerup", e => {
+    if (!down || e.button !== 0) return;
+    const moved = Math.abs(e.clientX - down[0]) + Math.abs(e.clientY - down[1]); down = null;
+    if (moved >= 5 || !bars.length) return;
+    const r = el.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    if (x > r.width - chart.priceScale("right").width() || y > r.height - chart.timeScale().height()) return;   // on an axis
+    const lg = chart.timeScale().coordinateToLogical(x); if (lg === null) return;
+    const i = Math.round(lg); if (i < 0 || i >= bars.length) return;                     // blank space past the last bar
+    onChartClick(bars[i].time);
+  }, true);
+})();
+function onChartClick(t) {
+  if (!t || !cur) return;
+  if (oneField && sel >= 0) {                                     // S/C/E/R: fix one field of the selected flag
+    const f = flags[sel], err = badClick(f, oneField, t); if (err) { status(err); return; }
+    f[oneField] = t; oneField = null; renderFlags(); save(); classifyFlag(f); return;
+  }
+  if (draft < 0) { flags.push({pattern: "Auto"}); draft = flags.length - 1; redoBak = null; }
+  sel = draft;
+  const f = flags[draft], m = nextField(f), err = badClick(f, m, t);
+  if (err) { status(err); return; }
+  f[m] = t;
+  if (!nextField(f)) {                                           // 4/4: saved, next click starts a new flag
+    const k = draft; draft = -1; redoBak = null;
+    renderFlags(); save(); classifyFlag(f);
+    status(`flag ${k + 1} saved · next click starts flag ${flags.length + 1}`);
+  } else { renderFlags(); status(""); }
+}
 
 let saveTimer = null;
-function save(noFlags=false) {
+function save(noFlags=false, now=false) {   // a flag still being clicked isn't sent (a redo sends its old version)
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(async () => {
+  return new Promise(res => { saveTimer = setTimeout(async () => {
+    const out = flags.map((f, k) => k === draft ? redoBak : f).filter(Boolean);
     const r = await (await fetch("/api/save", {method:"POST", headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({ticker:cur, flags, no_flags:noFlags})})).json();
-    const it = LIST.find(x => x.ticker === cur); if (it) { it.n_flags = flags.length; it.reviewed = flags.length > 0 || noFlags; }
+      body: JSON.stringify({ticker:cur, flags: out, no_flags:noFlags})})).json();
+    const it = LIST.find(x => x.ticker === cur); if (it) { it.n_flags = out.length; it.reviewed = out.length > 0 || noFlags; }
     renderList();
     status(r.export ? `saved · ${r.export.split(/[\\/]/).pop()} in Downloads` : (r.removed ? "saved · no flags left, export removed from Downloads" : noFlags ? "saved: no flags" : "saved"));
-  }, 150);
+    res(r);
+  }, now ? 0 : 150); });
 }
 function status(s) { document.getElementById("status").textContent = s; }
 
-function go(dir) {
+async function go(dir) {
+  if (draft >= 0) { status(`flag ${draft + 1} is half-clicked: finish it or press Esc first`); return; }
+  if (dir > 0 && cur && !flags.length) {                         // N on a ticker with no flags = reviewed, no flags
+    const it = LIST.find(x => x.ticker === cur); if (it && !it.reviewed) await save(true, true);
+  }
   const vis = visibleList(), i = vis.findIndex(r => r.ticker === cur);
-  const n = vis[Math.min(vis.length - 1, Math.max(0, (i < 0 ? 0 : i + dir)))]; if (n) openTicker(n.ticker);
+  let n = vis[Math.min(vis.length - 1, Math.max(0, (i < 0 ? 0 : i + dir)))];
+  if (i < 0 && dir > 0) { const pos = LIST.findIndex(r => r.ticker === cur); n = vis.find(r => LIST.indexOf(r) > pos) || n; }   // "not reviewed" filter just hid it
+  if (n) openTicker(n.ticker);
 }
 document.getElementById("prev").onclick = () => go(-1);
 document.getElementById("fit").onclick = () => fitChart();
 document.getElementById("next").onclick = () => go(1);
-document.getElementById("addFlag").onclick = () => { flags.push({pattern:"Auto"}); sel = flags.length - 1; mode = "start"; armed = true; renderFlags(); };
-document.getElementById("noFlags").onclick = () => { if (flags.length && !confirm("Delete this ticker's flags and mark it 'no flags'?")) return; flags = []; sel = -1; renderFlags(); save(true); };
-document.querySelectorAll("#modes button").forEach(b => b.onclick = () => { if (sel < 0) return; if (armed && mode === b.dataset.m) armed = false; else { mode = b.dataset.m; armed = true; } renderFlags(); });
 // ---- quick zoom (1Y / 2Y around the current view's middle) + jump to the next / previous scanner streak ----
 function viewRange() { const r = chart.timeScale().getVisibleLogicalRange(); return r ? [r.from, r.to] : [0, bars.length]; }
 function centerOn(mid, span) {
@@ -348,10 +424,9 @@ document.getElementById("filt").onchange = renderList;
 document.addEventListener("keydown", e => {
   if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
   const k = e.key.toLowerCase();
-  if (k === "f") document.getElementById("addFlag").click();
-  else if (["s","r","c","e"].includes(k) && sel >= 0) { mode = {s:"start", r:"r1", c:"conf", e:"end"}[k]; armed = true; renderFlags(); }
-  else if (k === "escape") { armed = false; renderFlags(); }
-  else if (k >= "0" && k <= "6" && k.length === 1 && sel >= 0) { if (NO_PICK.has(PATS[+k])) { status("red patterns are off: only green / perfect flags"); return; } flags[sel].pattern = PATS[+k]; renderFlags(); save(); }
+  if (["s","r","c","e"].includes(k) && sel >= 0 && sel !== draft) { oneField = {s:"start", r:"r1", c:"conf", e:"end"}[k]; renderFlags(); }
+  else if (k === "escape") { oneField = null; cancelDraft(); renderFlags(); status(""); }
+  else if (k >= "0" && k <= "6" && k.length === 1 && sel >= 0 && sel !== draft) { if (NO_PICK.has(PATS[+k])) { status("red patterns are off: only green / perfect flags"); return; } flags[sel].pattern = PATS[+k]; renderFlags(); save(); }
   else if (k === "y") zoomYears(1); else if (k === "u") zoomYears(2);
   else if (e.key === "]") jumpScanner(1); else if (e.key === "[") jumpScanner(-1);
   else if ((k === "delete" || k === "backspace") && sel >= 0) { e.preventDefault(); deleteFlag(sel); }
