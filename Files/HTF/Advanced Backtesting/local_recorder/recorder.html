@@ -50,8 +50,9 @@
   .fields b { color:var(--muted); font-weight:500; }
   .prob { color:#c8102e; font-size:11px; }
   select.pat { width:100%; margin-top:4px; background:#fff; color:var(--text); border:1px solid var(--line); padding:3px; border-radius:4px; }
-  .chips { display:flex; gap:4px; flex-wrap:wrap; margin-top:5px; }
-  .chip { padding:1px 7px; font-size:11px; border-radius:10px; background:#fff; }
+  .chips { display:flex; gap:3px; flex-wrap:nowrap; margin-top:5px; }
+  .chip { padding:1px 4px; font-size:11px; border-radius:10px; background:#fff; white-space:nowrap; flex:1 1 auto; }
+  .flag.pg { background:#08998112; } .flag.pp { background:#9c27b012; } .flag.pr { background:#f2364510; }
   .chip.g { color:#067a67; border-color:#08998166; } .chip.p { color:#7b1fa2; border-color:#9c27b066; }
   .chip.g.on { background:#089981; color:#fff; } .chip.p.on { background:#9c27b0; color:#fff; }
   .chip.auto { box-shadow:inset 0 0 0 1px currentColor; }
@@ -261,7 +262,9 @@ function stepText() {
 function renderFlags() {
   const el = document.getElementById("flags"); el.innerHTML = "";
   flags.forEach((f,k) => {
-    const d = document.createElement("div"); d.className = "flag" + (k === sel ? " sel" : "") + (k === draft ? " draft" : "");
+    const d = document.createElement("div"); const sp = shownPat(f);
+    d.className = "flag" + (k === sel ? " sel" : "") + (k === draft ? " draft" : "") +
+      (k === draft ? "" : /Perfect/.test(sp) ? " pp" : /Green/.test(sp) ? " pg" : /Red/.test(sp) ? " pr" : "");
     const r1p = f.r1 && byDate[f.r1] !== undefined ? bars[byDate[f.r1]].high.toFixed(2) : "";
     const pr = k === draft ? [] : problems(f);
     const nx = k === draft ? nextField(f) : oneField && k === sel ? oneField : null;
