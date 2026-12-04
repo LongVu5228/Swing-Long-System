@@ -69,6 +69,7 @@
 <body>
 <div id="toolbar">
   <span id="tbox">—</span><span class="tf">D</span>
+  <span class="nav"><button id="prev" title="Previous ticker (P)">◀ Prev <kbd>P</kbd></button><button id="next" title="Next ticker (N); a ticker with no flags is saved as 'no flags'">Next <kbd>N</kbd> ▶</button><button id="fit" title="Fit the chart (Z)">Fit chart <kbd>Z</kbd></button></span>
   <span class="nav"><button id="z1y" title="Zoom out to ~1 year around the middle of the current view (Y)">1Y <kbd>Y</kbd></button><button id="z2y" title="Zoom out to ~2 years around the middle of the current view (U)">2Y <kbd>U</kbd></button></span>
   <span class="nav"><button id="scanPrev" title="Jump back to the previous scanner streak, keeping your zoom ([)">◀ Prev scanner <kbd>[</kbd></button><button id="scanNext" title="Jump to the next scanner streak (the next time it's on the 1M / 3M / 6M list), keeping your zoom, centered (])">Next scanner <kbd>]</kbd> ▶</button></span>
   <span class="warnbar" id="warn"></span>
@@ -89,7 +90,6 @@
     <div id="br"></div>
   </div>
   <div id="panel">
-    <div class="row"><button id="prev">◀ Prev <kbd>P</kbd></button><button id="next">Next <kbd>N</kbd> ▶</button><button id="fit">Fit chart <kbd>Z</kbd></button></div>
     <div id="step"></div>
     <div id="flags"></div>
     <div id="status"></div>
