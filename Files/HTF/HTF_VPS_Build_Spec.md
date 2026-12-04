@@ -174,9 +174,15 @@ level is yesterday's finalized 20-day SMA, floored, and an intraday touch exits.
 ## 6. Re-try (one per flag)
 
 - **Eligible** if the flag's first trade (Try 1) exited `Stopped Out`, i.e. a loss before any partial.
-- **When:** any session from the day after that exit through exit + `REENTRY_MAX_SESSIONS` (10) sessions.
-- **Same entry rule:** fresh 30-minute high, fresh ADR14, fresh stop and shares, and the SPY gate must be OK. Never on
-  the same day as the exit.
+- **When (decided 2026-12-04, findings §42):**
+  - **Same day first:** right after the losing exit, re-arm the SAME session's trigger, i.e. that day's 30-min high
+    (max(R1, OR high) + $0.01). If price breaks it again after the exit (and after 10:00), that fill is the re-try.
+    Exits before 10:00 (a gap-down stop at the open) wait for 10:00 and use that day's 30-min high like any session.
+  - **Else the following sessions:** if it doesn't fill that day, cancel at the close as usual. It's re-armed each
+    session through exit + `REENTRY_MAX_SESSIONS` (10) sessions, with each session's fresh 30-min high.
+- **Same entry rule:** fresh ADR14, fresh stop and shares (computed from the re-try trigger), and the SPY gate for that
+  session must be OK.
+- **Buying power:** the stopped-out shares freed their buying power, so the same-day re-try goes through the normal §7 check.
 - The flag is usually gone from the sheet by then, so take R1 / Pattern / Flag ID from state. If the user puts it back
   on the sheet with a NEW R1, that's a new flag (new Flag ID), so treat it as a fresh Try 1.
 - Try 2 never gets another re-try. Drop the flag from state when the window ends or Try 2 closes.

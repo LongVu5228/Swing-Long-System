@@ -21,7 +21,7 @@ Locked 2026-11-24, re-checked 2026-11-25. The evidence behind every rule is in
 | **Breakeven** | After the first partial, the stop on the rest moves to the entry price. |
 | **Core exit** | Whatever is left (at least the 50% core) sells on the **first intraday touch of the 20-day SMA**. There are no further targets. |
 | **Earnings** | Hold through them. Don't sell before the report. |
-| **Re-try** | One. If the first trade is stopped out for a loss inside the 15-session window, the same entry rule can fire once more (it still has to pass the SPY filter). |
+| **Re-try** | One. If the first trade is stopped out for a loss, the same entry rule can fire once more: **later that same day** at that day's 30-minute trigger, else on any of the next 10 sessions (it still has to pass the SPY filter). Same-day allowed since 2026-12-04 (findings §42: slightly better than next-day-only, not significant). |
 | **Size** | Start at 0.25% of the account risked per trade (entry − stop). At $35k that's about $87 per trade. |
 
 ## 2. Expected stats

@@ -1365,4 +1365,4 @@ the next-day rule re-entered 146 times, averaging +0.08 raw.
 - **Re-tries in general:** they add total R (+100R) but lower EV/trade and deepen drawdown (−35 → −48/−51R). No re-try
   (A) has the best total/DD ratio.
 
-**Decision pending (user).**
+**Decision (user, 2026-12-04): C, same-day re-try allowed, else the next 10 sessions.** VPS spec §6 and FINAL updated.
