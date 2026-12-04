@@ -205,6 +205,17 @@ Both bots trade the same account, so each must ignore the other's positions:
 - **Order cancels:** only cancel order ids HTF placed (saved in state). Never "cancel all".
 - Mark HTF orders in DAS if the CMD API allows a token / notes field; otherwise rely on the saved order ids.
 
+**Process layout (decided 2026-12-03):** HTF runs as its OWN Python process with its OWN Windows Task Scheduler entry,
+and its own DAS CMD API socket connection on the same host and port as EP. The CMD API manual's `CLIENT` command
+("returns connected client numbers") implies multiple simultaneous clients.
+- **Before building, verify** with EP running: open a second socket to the CMD API, `LOGIN`, send `CLIENT`. Expect 2.
+  If the second connection is refused or kicks EP off, stop and tell the user. The fallback is merging HTF into EP's process.
+- **Each connection likely receives `%ORDER` / `%POS` / `%TRADE` updates for the WHOLE account,** EP's included. HTF
+  must act only on events for its own order ids, or its own Token if NEWORDER's Token field is used (the manual added
+  a Token to `%OrderAct` on 2023-11-15). EP must likewise ignore HTF's orders. Stamp every HTF order with a Token
+  prefix such as `HTF` if supported.
+- Each connection has its own Lv1 / T&S / chart limits. HTF watches at most ~40–60 tickers, so stay under them.
+
 ## 9. Failure handling
 
 - **Sheet read fails at 09:29:30:** retry every 30 s until 09:59. Still failing: no new entries today; Discord alert. Positions are unaffected.
