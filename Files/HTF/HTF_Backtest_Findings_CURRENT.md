@@ -1400,3 +1400,6 @@ Pole = start..top. Pullback = top..flag start.
 - Power warning: the hold-out has only ~150 trades, so a real +0.5R difference often won't come out clearly. A pass
   supports using it as a ranking/size tilt. It is not proof.
 - Use if it passes: priority or size tilt toward long poles. Short poles stay tradeable (they're still +0.21R).
+
+**Status (user, 2026-12-04): hold-out poles will NOT be marked.** The test above was never run. Pole length stays an
+unvalidated dev-only lead and is not part of the rules. Pole efficiency, size and pullback: no edge, closed.
