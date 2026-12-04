@@ -555,6 +555,9 @@ class H(BaseHTTPRequestHandler):
                 return self._send(400, {"error": str(e)})
         if u.path == "/api/scr/armed":
             return self._send(200, SD.clean(SD.armed_view(q.get("mode", "replay"), q.get("asof") or SD.scan_dates()[-1])))
+        if u.path == "/api/scr/sheet_preview":                 # what "Upload to Google Sheet" would write (nothing sent)
+            import sheet_upload
+            return self._send(200, SD.clean(sheet_upload.build_rows()))
         return None
 
     def _screener_post(self, u, body):
@@ -570,6 +573,12 @@ class H(BaseHTTPRequestHandler):
             if not body.get("ticker") or not body.get("asof"):
                 return self._send(400, {"error": "ticker / asof missing"})
             return self._send(200, SD.move_to_backlog(str(body["ticker"]), str(body["asof"])[:10], bool(body.get("undo"))))
+        if u.path == "/api/scr/sheet_upload":                  # rewrite the HTF Entry Sheet for the VPS
+            import sheet_upload
+            try:
+                return self._send(200, SD.clean(sheet_upload.upload()))
+            except Exception as exc:                            # missing key / sheet not shared / header changed
+                return self._send(500, {"error": f"{type(exc).__name__}: {exc}"})
         mode = body.get("mode", "replay")
         if mode not in SD.ARMED:
             return self._send(400, {"error": "bad mode"})
