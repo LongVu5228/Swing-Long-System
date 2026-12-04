@@ -265,7 +265,6 @@
   <span id="tfs"></span>
   <button id="resetAll" title="Snap every chart back to the selected range">Reset zoom (all)</button>
   <span class="legend"><span><i style="background:#2962ff"></i>SMA 10</span><span><i style="background:#ff9800"></i>SMA 20</span></span>
-  <span class="hint">Double-click a candle = arm with its high as R1 · Draw: Alt+T trendline · Alt+H horizontal · Del removes the line under the cursor · Esc cancels</span>
   <div class="tagfilter" id="tagFilter"></div>
   <select id="sortSel" class="sortsel" title="Sort the grid (every view, and the Summary columns)"></select>
   <div class="pager"><button id="pgPrev">‹</button><span id="pgInfo"></span><button id="pgNext">›</button></div>
@@ -1092,7 +1091,7 @@ function crossNote(a) {             // already crossed R1: when, and where the c
   return `<span title="High reached R1 + 1¢ on ${a.crossed_on}${a.crossed_spy_ok === false ? " (SPY below its 200-day: no entry)" : ""}. Close vs trigger:${p}">✓ ${a.crossed_on.slice(5)}${p}</span>`;
 }
 // "What changed" on this day: price facts only (no simulated trades). The SPY line says whether entries were allowed.
-const EV = {crossed: ["▲", "touched R1"], disarmed: ["–", "disarmed → History"]};
+const EV = {crossed: ["▲", "touched R1"], disarmed: ["–", "disarmed"]};
 function renderNews(evs) {
   $("nNews").textContent = evs.length || "";
   const spy = S.armed && S.armed.spy_ok === false
@@ -1102,10 +1101,8 @@ function renderNews(evs) {
   evs.forEach(e => (by[e.kind] = by[e.kind] || []).push(e));
   $("news").innerHTML = spy + Object.keys(EV).filter(k => by[k]).map(k => {
     const L = by[k], [ic, txt] = EV[k];
-    const tks = L.map(e => `<a class="tk" data-go="${e.id}">${e.ticker}</a>` +
-      (e.close_vs_trig != null ? ` <span class="muted">close ${e.close_vs_trig >= 0 ? "+" : ""}${(e.close_vs_trig * 100).toFixed(1)}%</span>` : "")).join(", ");
-    const note = k === "crossed" ? (L[0].spy_ok === false ? " <i>(SPY < 200d: no entry)</i>" : L[0].spy_ok ? " <i>(SPY OK: entry allowed)</i>" : "") : "";
-    return `<div class="ev ${k}"><span class="ic">${ic}</span><span><b>${L.length}</b> ${L.length === 1 ? "ticker" : "tickers"} ${txt}${note}: ${tks}</span></div>`;
+    // just the count (2026-12-03); hover shows which tickers
+    return `<div class="ev ${k}" title="${L.map(e => e.ticker).join(", ")}"><span class="ic">${ic}</span><span><b>${L.length}</b> ${L.length === 1 ? "ticker" : "tickers"} ${txt}</span></div>`;
   }).join("");
 }
 function histDate(a) { return a.status === "armed" ? a.crossed_on : (a.updated || "").slice(0, 10); }
