@@ -192,20 +192,6 @@ function buildChart(el, payload, tf, opts = {}) {
 const DRAW = {store: new Map(), handles: new Set(), active: null, mode: null, first: null, lastDraw: 0, sel: null, drag: null};
 const DRAW_COLOR = "#2962ff";        // horizontal lines
 const TREND_COLOR = "#9e9e9e";       // trendlines: gray (2026-11-30)
-// 2026-12-03: drawn lines (trendlines + horizontals) take the chart's pattern color, small = light, big = dark.
-// The pattern is your tag first (PF / BPF / SG / BG), else the armed pattern; none (untagged, UT, DT) = the defaults.
-const LINE_PAT = {"Perfect HTF": "#9575cd", "Big Perfect Flag": "#4a2a8c", "Green HTF": "#66bb6a", "Big Green Flag": "#1b5e20",
-                  "Red HTF": "#e57373", "Big Red Flag": "#b71c1c"};
-const LINE_TAG_PAT = [["BPF", "Big Perfect Flag"], ["BG", "Big Green Flag"], ["PF", "Perfect HTF"], ["SG", "Green HTF"]];
-function patternFrom(tags, armedPattern) {
-  const m = LINE_TAG_PAT.find(([k]) => (tags || []).includes(k));
-  return m ? m[1] : (armedPattern || null);
-}
-DRAW.colorFor = null;                // each page sets it: ticker -> pattern name (or null)
-function lineColor(t, dflt) { const p = DRAW.colorFor && DRAW.colorFor(t); return (p && LINE_PAT[p]) || dflt; }
-function recolorDrawings() {         // after a tag / arm change: redraw only the charts whose color changed
-  for (const h of DRAW.handles) if (h.renderDrawings && lineColor(h.ticker, TREND_COLOR) !== h.dColor) h.renderDrawings();
-}
 
 async function drawingsLoad(tickers, force = false) {
   const need = [...new Set(tickers)].filter(t => force || !DRAW.store.has(t));
@@ -288,17 +274,15 @@ function attachDrawings(h, ticker) {
     h.dseries.forEach(s => h.chart.removeSeries(s)); h.dseries = []; h.dsByIdx = {};
     h.dlines.forEach(l => h.candles.removePriceLine(l)); h.dlines = [];
     const selI = DRAW.sel && DRAW.sel.h === h ? DRAW.sel.i : -1;
-    const tc = lineColor(ticker, TREND_COLOR), hc = lineColor(ticker, DRAW_COLOR);
-    h.dColor = tc;
     (DRAW.store.get(ticker) || []).forEach((d, i) => {
       const sel = i === selI;
       if (d.type === "hline") {
-        h.dlines.push(h.candles.createPriceLine({price: d.price, color: hc, lineWidth: sel ? 3 : 1, lineStyle: 0,
+        h.dlines.push(h.candles.createPriceLine({price: d.price, color: DRAW_COLOR, lineWidth: sel ? 3 : 1, lineStyle: 0,
                                                  axisLabelVisible: true, title: sel ? "selected" : ""}));
       } else if (d.type === "trend") {
         const ta = mapT(d.a[0]), tb = mapT(d.b[0]);
         if (!ta || !tb || ta === tb) return;             // outside this chart's dates (e.g. a later replay date)
-        const s = h.chart.addLineSeries({color: tc, lineWidth: sel ? 4 : 3, lastValueVisible: false,
+        const s = h.chart.addLineSeries({color: TREND_COLOR, lineWidth: sel ? 4 : 3, lastValueVisible: false,
                                          priceLineVisible: false, crosshairMarkerVisible: false,
                                          pointMarkersVisible: sel, pointMarkersRadius: 4, autoscaleInfoProvider: () => null});
         s.setData(seg([ta, d.a[1]], [tb, d.b[1]]));

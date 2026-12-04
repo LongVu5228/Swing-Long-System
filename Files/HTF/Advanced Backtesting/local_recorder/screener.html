@@ -1016,9 +1016,7 @@ function decorate() {
   });
   S.charts.forEach(drawArmed);
   (S.sumCharts || []).forEach(h => drawArmed({h, ticker: h.ticker}));
-  recolorDrawings();                                         // line colors follow the (re)tagged / armed pattern
 }
-DRAW.colorFor = t => patternOf(t);
 
 // ⓘ on a grid card: hover shows its lists / market cap / ADR / last-on in a floating box (the header clips overflow)
 (() => {
