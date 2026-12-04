@@ -103,7 +103,8 @@
       <kbd>S</kbd>/<kbd>C</kbd>/<kbd>E</kbd>/<kbd>R</kbd> re-click just one field of the selected card.<br>
       <kbd>N</kbd> next ticker (no flags → saved as "no flags") · <kbd>P</kbd> previous · <kbd>Z</kbd> fit ·
       <kbd>Y</kbd>/<kbd>U</kbd> 1Y/2Y · <kbd>[</kbd>/<kbd>]</kbd> scanner jumps · <kbd>Del</kbd> deletes the selected flag ·
-      <kbd>H</kbd> scanner flagpole highs.
+      <kbd>H</kbd> scanner flagpole highs.<br>
+      <b>Trendline:</b> right-click the start, right-click the end (Esc cancels). Shared with the screener; hover a line + <kbd>Del</kbd> removes it.
     </div>
   </div>
 </div>
@@ -189,6 +190,7 @@ async function openTicker(t) {
     ? `⚠ bars don't match P123 around streak ${info.bad_spans} (renamed / reused symbol) — don't flag there`
     : info.status !== "OK"
     ? `⚠ data ${info.status}: P123 check failed (1M return diff ${info.p123_ret1m_median_diff ?? "n/a"}) — prices may be another company` : "";
+  trendCancel(); loadDrawings(t);
   fitChart(true);
   renderBottom(); updateLegend(null); renderFlags(); renderList();
   flags.forEach(f => classifyFlag(f));
@@ -344,6 +346,77 @@ function badClick(f, m, t) {
     onChartClick(bars[i].time);
   }, true);
 })();
+// ---- right-click trendlines: 1st right-click = start, 2nd = end. Saved in the screener's per-ticker drawings
+// (drawings.json via /api/scr/drawings), so they show on the screener charts too. Hover a line + Del removes it.
+const TREND_COLOR = "#9e9e9e", HLINE_COLOR = "#2962ff";
+let dlist = [], dseries = [], dlines = [], trendFirst = null, mouseXY = null, inPrev = false;
+const tmpLine = chart.addLineSeries({color: TREND_COLOR, lineWidth: 2, lineStyle: 2, lastValueVisible: false,
+  priceLineVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: () => null});
+const segOf = (a, b) => a[0] === b[0] ? [] : (a[0] < b[0] ? [a, b] : [b, a]).map(([time, value]) => ({time, value}));
+const mapBar = d => { let t = null; for (const b of bars) { if (b.time <= d) t = b.time; else break; } return t; };
+const nowLocal = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+async function loadDrawings(t) {
+  dlist = [];
+  try { const d = await (await fetch("/api/scr/drawings?t=" + encodeURIComponent(t))).json(); if (cur === t) dlist = d[t] || []; }
+  catch (e) { console.warn("drawings unavailable", e); }
+  renderDrawings();
+}
+function renderDrawings() {
+  const vr = chart.timeScale().getVisibleLogicalRange();
+  dseries.forEach(x => chart.removeSeries(x)); dseries = [];
+  dlines.forEach(l => candles.removePriceLine(l)); dlines = [];
+  for (const d of dlist) {
+    if (d.type === "hline") { dlines.push(candles.createPriceLine({price: d.price, color: HLINE_COLOR, lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: ""})); continue; }
+    const ta = mapBar(d.a[0]), tb = mapBar(d.b[0]); if (!ta || !tb || ta === tb) continue;
+    const x = chart.addLineSeries({color: TREND_COLOR, lineWidth: 2, lastValueVisible: false, priceLineVisible: false,
+      crosshairMarkerVisible: false, autoscaleInfoProvider: () => null});
+    x.setData(segOf([ta, d.a[1]], [tb, d.b[1]])); dseries.push(x);
+  }
+  if (vr) chart.timeScale().setVisibleLogicalRange(vr);
+}
+async function saveDrawings() {
+  await fetch("/api/scr/drawings", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ticker: cur, drawings: dlist})});
+}
+function pointAt(x, y) {           // chart pixel -> [bar date, price], or null off the bars / on an axis
+  const el = document.getElementById("chart"), r = el.getBoundingClientRect();
+  if (x > r.width - chart.priceScale("right").width() || y > r.height - chart.timeScale().height()) return null;
+  const lg = chart.timeScale().coordinateToLogical(x); if (lg === null) return null;
+  const i = Math.round(lg); if (i < 0 || i >= bars.length) return null;
+  const pr = candles.coordinateToPrice(y); return pr === null ? null : [bars[i].time, +pr.toFixed(4)];
+}
+function trendCancel() { trendFirst = null; inPrev = true; try { tmpLine.setData([]); } finally { inPrev = false; } }
+function nearestDrawing() {        // index of the line under the mouse (within 8 px), else -1
+  if (!mouseXY) return -1;
+  const {x, y} = mouseXY, ts = chart.timeScale(); let best = -1, bd = 8;
+  dlist.forEach((d, i) => {
+    let dist = Infinity;
+    if (d.type === "hline") { const yy = candles.priceToCoordinate(d.price); if (yy !== null) dist = Math.abs(y - yy); }
+    else {
+      const ta = mapBar(d.a[0]), tb = mapBar(d.b[0]);
+      const x1 = ta && ts.timeToCoordinate(ta), x2 = tb && ts.timeToCoordinate(tb), y1 = candles.priceToCoordinate(d.a[1]), y2 = candles.priceToCoordinate(d.b[1]);
+      if ([x1, x2, y1, y2].every(v => v !== null && v !== undefined)) {
+        const dx = x2 - x1, dy = y2 - y1, L = dx * dx + dy * dy, u = L ? Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / L)) : 0;
+        dist = Math.hypot(x - (x1 + u * dx), y - (y1 + u * dy));
+      }
+    }
+    if (dist < bd) { bd = dist; best = i; }
+  });
+  return best;
+}
+chart.subscribeCrosshairMove(p => {
+  if (inPrev) return;
+  mouseXY = p.point || null;
+  if (trendFirst && p.point) { const q = pointAt(p.point.x, p.point.y); if (q) { inPrev = true; try { tmpLine.setData(segOf(trendFirst, q)); } finally { inPrev = false; } } }
+});
+document.getElementById("chart").addEventListener("contextmenu", e => {
+  e.preventDefault(); if (!cur || !bars.length) return;
+  const r = e.currentTarget.getBoundingClientRect(), q = pointAt(e.clientX - r.left, e.clientY - r.top);
+  if (!q) return;
+  if (!trendFirst) { trendFirst = q; status("trendline: right-click the end point (Esc cancels)"); return; }
+  if (q[0] === trendFirst[0]) { status("trendline: the end has to be on another candle"); return; }
+  dlist.push({type: "trend", a: trendFirst, b: q, at: nowLocal()}); trendCancel();
+  renderDrawings(); saveDrawings(); status("trendline saved (hover it + Del removes it)");
+});
 function onChartClick(t) {
   if (!t || !cur) return;
   if (oneField && sel >= 0) {                                     // S/C/E/R: fix one field of the selected flag
@@ -425,10 +498,11 @@ document.addEventListener("keydown", e => {
   if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
   const k = e.key.toLowerCase();
   if (["s","r","c","e"].includes(k) && sel >= 0 && sel !== draft) { oneField = {s:"start", r:"r1", c:"conf", e:"end"}[k]; renderFlags(); }
-  else if (k === "escape") { oneField = null; cancelDraft(); renderFlags(); status(""); }
+  else if (k === "escape") { if (trendFirst) { trendCancel(); status("trendline cancelled"); return; } oneField = null; cancelDraft(); renderFlags(); status(""); }
   else if (k >= "0" && k <= "6" && k.length === 1 && sel >= 0 && sel !== draft) { if (NO_PICK.has(PATS[+k])) { status("red patterns are off: only green / perfect flags"); return; } flags[sel].pattern = PATS[+k]; renderFlags(); save(); }
   else if (k === "y") zoomYears(1); else if (k === "u") zoomYears(2);
   else if (e.key === "]") jumpScanner(1); else if (e.key === "[") jumpScanner(-1);
+  else if ((k === "delete" || k === "backspace") && nearestDrawing() >= 0) { e.preventDefault(); dlist.splice(nearestDrawing(), 1); renderDrawings(); saveDrawings(); status("line removed"); }
   else if ((k === "delete" || k === "backspace") && sel >= 0) { e.preventDefault(); deleteFlag(sel); }
   else if (k === "n") go(1); else if (k === "p") go(-1); else if (k === "z") fitChart();
   else if (k === "h") { showHH = !showHH; status(showHH ? "showing scanner flagpole highs (H to hide)" : "flagpole highs hidden"); }
