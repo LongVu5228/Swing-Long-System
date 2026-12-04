@@ -299,8 +299,8 @@ let PATTERNS = [], REDS = [];
 let COLLAPSED = new Set();
 try { COLLAPSED = new Set(JSON.parse(localStorage.getItem("scr.collapsed") || "[]")); } catch (e) {}
 const keepCollapsed = () => { try { localStorage.setItem("scr.collapsed", JSON.stringify([...COLLAPSED])); } catch (e) {} };
-const CHIP_PAT = p => ({"Big Green Flag": "Big G", "Perfect HTF": "Perf", "Big Perfect Flag": "Big Perf",
-                        "Big Red Flag": "Big R", "Green HTF": "Green", "Red HTF": "Red"})[p] || p;   // short label on ARMED chips
+const CHIP_PAT = p => ({"Big Green Flag": "BG", "Perfect HTF": "PF", "Big Perfect Flag": "BPF",
+                        "Big Red Flag": "BR", "Green HTF": "SG", "Red HTF": "SR"})[p] || p;   // ARMED / WATCH chips: same acronyms as the tags
 const SHORT_PAT = p => (p || "").replace(" HTF", "").replace(" Flag", "");     // "Big Green Flag" -> "Big Green"
 const $ = id => document.getElementById(id);
 const mode = () => (S.data && S.data.live) ? "live" : "replay";
