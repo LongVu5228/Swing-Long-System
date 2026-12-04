@@ -770,7 +770,7 @@ function renderTabs() {
   const seg = `<span class="seg">${VIEWS.map(([v, lab]) =>
       `<button data-v="${v}" class="${S.view === v ? "on" : ""}" title="${tips[v]}">${lab}</button>`).join("")}</span>` +
     '<span class="sep"></span>';
-  const tabBtn = t => `<button data-k="${t.key}" class="${t.key === S.tab ? "on" : ""}">${t.label}` +
+  const tabBtn = t => `<button data-k="${t.key}" class="${t.key === S.tab ? "on" : ""}"${t.key === S.tab && t.key !== "all" ? ' title="Click again to go back to All"' : ""}>${t.label}` +
     `<span class="n">${S.data && (S.view !== "backlog" || S.backlog || SPECIAL.has(t.key)) ? n(t.key) : ""}</span></button>`;
   const lists = TABS.filter(t => t.key !== "all"), cur = lists.find(t => t.key === S.tab);
   // the 9 list tabs fold behind one toggle (remembered); folded, the toggle names the list you're on
@@ -784,7 +784,7 @@ function renderTabs() {
     if (b.dataset.v) {
       S.view = b.dataset.v; keep("view", S.view); if (SPECIAL.has(S.tab)) S.tab = "1m_small";
       if (S.view === "backlog") await loadBacklog();
-    } else { S.tab = b.dataset.k; keep("tab", S.tab); }
+    } else { S.tab = b.dataset.k === S.tab && S.tab !== "all" ? "all" : b.dataset.k; keep("tab", S.tab); }   // click the lit list again = back to All
     S.page = 0; renderTabs(); render();
   };
 }
