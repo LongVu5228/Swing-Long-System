@@ -671,8 +671,11 @@ def arm(mode, body):
                   updated=datetime.now().isoformat(timespec="seconds"))
         _save(mode, items)
     # the pattern also becomes a tag (re-arming with another pattern swaps it; other tags stay)
+    # 2026-12-03: arming also drops the UT / DT trend tags (they're for picking candidates; an armed flag is past that).
+    # Watch-only (red) flags keep them.
     cur = tags_get()["tickers"].get(it["ticker"], [])
-    tags_set(it["ticker"], [t for t in cur if t not in PATTERN_TAG.values()] + ([PATTERN_TAG[pat]] if pat in PATTERN_TAG else []))
+    drop = set(PATTERN_TAG.values()) | (set() if status == "watch" else {"UT", "DT"})
+    tags_set(it["ticker"], [t for t in cur if t not in drop] + ([PATTERN_TAG[pat]] if pat in PATTERN_TAG else []))
     return it
 
 
