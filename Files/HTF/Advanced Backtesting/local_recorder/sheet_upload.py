@@ -1,11 +1,10 @@
 """Screener -> Google Sheet handoff for the HTF VPS bot (htf_long_daily.py, not built yet).
 
 The screener's "Upload to Google Sheet" button calls upload(). It REWRITES rows 2+ of the "Entry Sheet" tab of the
-HIGH TIGHT FLAGS ENTRY sheet with every live flag (armed_live.json):
-  ARMED   = still waiting for R1
-  TOUCHED = auto-disarmed after touching R1, kept for 30 days (the VPS trigger is max(R1, 30-min high) + 1c, so a
-            touch is not a fill); hand-disarmed flags and red (watch-only) patterns are never uploaded.
-No session window (dropped 2026-12-03): a flag stays until it is disarmed by hand or ages out of the 30 days.
+HIGH TIGHT FLAGS ENTRY sheet with every ARMED flag (armed_live.json) -- still waiting for R1.
+2026-12-03 user decision: armed only. Touched flags (auto-disarmed after a high >= R1 + 1c), hand-disarmed flags and
+red (watch-only) patterns are never uploaded. Dead tickers (no daily candle in the last STALE_SESSIONS sessions,
+e.g. halted / delisted) are skipped and named in the warnings. No session window: a flag stays until it's disarmed.
 The VPS reads the tab once at 09:29:30 ET; it owns everything after that (fills, re-try, positions, History).
 
 Credentials: EP's Google service account key (Files/EP/Automation/New Automation Scripts/credentials.json) is used in
@@ -25,10 +24,9 @@ SHEET_ID = os.environ.get("HTF_SHEET_ID", "1Yz-ihk_9sqIMx-eryIKcvIPpRVNfcSLyhL6E
 CREDS = os.environ.get("HTF_SHEET_CREDENTIALS",
                        os.path.join(ROOT, "Files", "EP", "Automation", "New Automation Scripts", "credentials.json"))
 TAB = "Entry Sheet"
-COLS = ["Ticker", "R1", "Pattern", "Armed On", "State", "Touched On", "ADR14 %", "Prior Close", "SPY Gate",
-        "Enabled", "Flag ID", "Uploaded At"]
-LAST_COL = "L"
-TOUCHED_DAYS = 30
+COLS = ["Ticker", "R1", "Pattern", "Armed On", "ADR14 %", "Prior Close", "SPY Gate", "Enabled", "Flag ID", "Uploaded At"]
+LAST_COL = "J"
+STALE_SESSIONS = 5
 SHEET_URL = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/edit"
 
 
@@ -44,7 +42,7 @@ def build_rows():
     SD.armed_view("live", latest)                       # applies today's auto-disarms (status "touched") first
     trade_day = next_session(latest)
     gate = SD.spy_gate(trade_day)
-    cut = SD.d10(pd.Timestamp(latest) - pd.Timedelta(days=TOUCHED_DAYS))
+    stale_cut = dates[-STALE_SESSIONS] if len(dates) >= STALE_SESSIONS else dates[0]
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
     warn, rows = [], []
     today = SD.d10(pd.Timestamp.now())
@@ -53,25 +51,26 @@ def build_rows():
         warn.append(f"latest scan is {latest} but {last_done} has closed: P123 data not updated yet")
     for it in SD._load("live"):
         st = it.get("status")
-        if it.get("pattern") in SD.RED or st not in ("armed", "touched"):
-            continue
-        if st == "touched" and (it.get("touched_on") or "") < cut:
+        if it.get("pattern") in SD.RED or st != "armed":
             continue
         df = SD.bars_for(it["ticker"], latest)
-        a = SD.adr14(df) if df is not None else None
-        pc = float(df.close.iloc[-1]) if df is not None and len(df) else None
         if df is None or not len(df):
-            warn.append(f"{it['ticker']}: no daily bars")
-        elif df.date.iloc[-1] != latest:
+            warn.append(f"{it['ticker']}: no daily bars -- SKIPPED")
+            continue
+        if df.date.iloc[-1] < stale_cut:
+            warn.append(f"{it['ticker']}: no candle since {df.date.iloc[-1]} (halted / delisted?) -- SKIPPED, disarm it")
+            continue
+        if df.date.iloc[-1] != latest:
             warn.append(f"{it['ticker']}: last bar {df.date.iloc[-1]}, not {latest}")
+        a = SD.adr14(df)
+        pc = float(df.close.iloc[-1])
         if a is None:
             warn.append(f"{it['ticker']}: ADR14 missing (VPS will skip it)")
         rows.append([it["ticker"], round(float(it["r1"]), 4), it["pattern"], it["armed_on"],
-                     "TOUCHED" if st == "touched" else "ARMED", it.get("touched_on") or "",
                      round(a * 100, 2) if a is not None else "", round(pc, 4) if pc is not None else "",
                      "OK" if gate else ("BLOCKED" if gate is False else "UNKNOWN"),
                      "TRUE", it["id"], now])
-    rows.sort(key=lambda r: (r[4] != "ARMED", r[3], r[0]))
+    rows.sort(key=lambda r: (r[3], r[0]))
     if gate is False:
         warn.append(f"SPY closed below its 200-day: no new entries on {trade_day}")
     return {"rows": rows, "cols": COLS, "warnings": warn, "latest": latest, "trade_day": trade_day,

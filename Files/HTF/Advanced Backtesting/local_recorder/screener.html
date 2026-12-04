@@ -256,7 +256,7 @@
     title="Type a ticker: only matches stay on the current tab (the tab counts show where it is). Enter / 🔍 searches, Esc clears. Shortcut: /">
     <button id="qGo" title="Search">🔍</button><button id="qClr" title="Clear the search">✕</button></span>
   <div id="spy" class="spy">SPY …</div>
-  <span class="sheetbox"><button id="sheetUp" title="Rewrite the HTF Entry Sheet (Google Sheet) with every armed + touched flag, for the VPS's 09:29:30 ET read">⬆ Upload to Google Sheet</button>
+  <span class="sheetbox"><button id="sheetUp" title="Rewrite the HTF Entry Sheet (Google Sheet) with every armed flag, for the VPS's 09:29:30 ET read">⬆ Upload to Google Sheet</button>
     <span id="sheetMsg"></span></span>
 </header>
 <div class="tabs" id="tabs"></div>
@@ -1209,9 +1209,8 @@ $("sheetUp").onclick = async () => {
   b.disabled = true; m.textContent = "checking…";
   try {
     const p = await getJSON("/api/scr/sheet_preview");
-    const nA = p.rows.filter(r => r[4] === "ARMED").length, nT = p.rows.length - nA;
     const w = p.warnings.length ? "\n\nWarnings:\n- " + p.warnings.join("\n- ") : "";
-    if (!confirm(`Rewrite the HTF Entry Sheet for ${p.trade_day}?\n\n${nA} armed + ${nT} touched = ${p.rows.length} rows` +
+    if (!confirm(`Rewrite the HTF Entry Sheet for ${p.trade_day}?\n\n${p.rows.length} armed flags` +
                  `\nData as of the ${p.latest} close · SPY gate: ${p.spy_ok ? "OK" : p.spy_ok === false ? "BLOCKED" : "unknown"}${w}`)) {
       m.textContent = ""; return;
     }
