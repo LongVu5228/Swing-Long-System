@@ -1,5 +1,5 @@
 {
-    "python.defaultInterpreterPath": "${workspaceFolder}/.venv/Scripts/python.exe",
+    "python.defaultInterpreterPath": "C:/Users/longv/Trading/Personal Wealth/Swing Long System/.venv/Scripts/python.exe",
     // Data folders (tens of thousands of parquet/csv files): keep Pylance and the file watcher out of them
     "python.analysis.exclude": [
         "**/backtest_data",
