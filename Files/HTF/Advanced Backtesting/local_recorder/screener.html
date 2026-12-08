@@ -88,6 +88,7 @@
   @media (max-width: 1500px) { .sm-cols { grid-template-columns:repeat(3, minmax(0, 1fr)); overflow:auto; } .sm-col { max-height:440px; } }
   .card .hd.pat { border-radius:5px 5px 0 0; border-bottom-color:transparent; }
   .card .hd.pat .tk { background:rgba(255,255,255,.28); color:inherit; }
+  .card .hd .tk.watch, .card .hd.pat .tk.watch { background:#2962ff; color:#fff; }   /* Watch mark: click the ticker name */
   .card .hd.pat .tk:hover { background:rgba(255,255,255,.45); }
   .card .hd.pat .when, .card .hd.pat .meta { color:inherit; opacity:.85; }
   .card .meta { color:var(--muted); font-size:11px; overflow:hidden; text-overflow:ellipsis; }
@@ -426,6 +427,13 @@ async function init() {
     await postJSON("/api/scr/backlog_move", {ticker: b.dataset.mv, asof: S.date, undo: !!b.dataset.undo});
     await reloadLists();
   });
+  $("grid").addEventListener("click", async e => {        // ticker name: toggle the blue Watch mark (Ctrl+click = open chart)
+    const a = e.target.closest(".card .hd .tk"); if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault(); e.stopPropagation();
+    const t = a.closest(".card").querySelector(".badges").dataset.t, tg = tagsOf(t);
+    await saveTags(t, tg.includes(WATCH) ? tg.filter(x => x !== WATCH) : tg.concat(WATCH));
+    S.tagsDirty = false; decorate();           // no re-sort now: it moves to the front on the next refresh / sort
+  });
   $("grid").addEventListener("click", async e => {        // "→ UT": swap the DT tag for UT
     const b = e.target.closest(".dt2ut"); if (!b) return;
     e.preventDefault(); e.stopPropagation();
@@ -732,10 +740,13 @@ function listFor(k) {
   return S.data.lists[k] || [];
 }
 function qMatch(t) { return !S.q || t.startsWith(S.q); }
+const WATCH = "Watch";      // 2026-12-08: blue + 👁 "on watch" mark; click the ticker name (Ctrl+click opens the chart)
+const isWatched = t => tagsOf(t).includes(WATCH);
 function items() {
   let r = itemsRaw().filter(x => passes(x.ticker));
   if (S.q) { const ex = r.filter(x => x.ticker === S.q); r = ex.length ? ex : r.filter(x => x.ticker.startsWith(S.q)); }
-  return sortBy(r, GRID_SORTS, S.sort);
+  r = sortBy(r, GRID_SORTS, S.sort);
+  return r.filter(x => isWatched(x.ticker)).concat(r.filter(x => !isWatched(x.ticker)));   // watched first, any sort
 }
 function whereIs(t) {       // every view / tab the ticker is on for this date (for the "not here" message)
   const out = [];
@@ -1036,7 +1047,10 @@ function decorate() {
     el.innerHTML = a.map(x => ` <span class="chip ${x.status === "watch" ? "watch" : "arm"} rm" data-rm="${x.id}" data-kind="${x.status}"` +
                  ` title="${x.pattern}, R1 ${fmt.px(x.r1)} -- click to ${x.status === "watch" ? "remove from watch" : "disarm"}">` +
                  `${x.status === "watch" ? "WATCH" : "ARMED"} ${CHIP_PAT(x.pattern)} ✕</span>`).join("") +
-      tagsOf(t).map(x => ` <span class="tag ${x.replace("/", "")}">${x}</span>`).join("");
+      tagsOf(t).filter(x => x !== WATCH).map(x => ` <span class="tag ${x.replace("/", "")}">${x}</span>`).join("");
+    const tk = el.parentElement && el.parentElement.querySelector(".tk");
+    if (tk) { const w = isWatched(t); tk.classList.toggle("watch", w); tk.textContent = (w ? "👁 " : "") + t;
+              tk.title = w ? "On watch: click to un-watch (Ctrl+click opens the full chart)" : "Click = put on watch (blue, listed first) · Ctrl+click opens the full chart"; }
   });
   // Quick-tag buttons next to Backlog: DT-tagged cards get "→ UT" (2026-12-03); with the Untagged filter on, untagged
   // cards get "UT" and "DT" (2026-12-04) -- tagging one drops it out of the Untagged view

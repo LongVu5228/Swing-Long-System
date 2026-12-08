@@ -332,6 +332,10 @@ def move_to_backlog(ticker, asof, undo=False):
         with open(MOVED + ".tmp", "w", encoding="utf-8") as fh:
             json.dump(d, fh, indent=1)
         os.replace(MOVED + ".tmp", MOVED)
+    if not undo:                                    # sending it to the Backlog ends the "Watch" mark
+        cur = tags_get()["tickers"].get(ticker, [])
+        if WATCH_TAG in cur:
+            tags_set(ticker, [t for t in cur if t != WATCH_TAG])
     return {"ok": True}
 
 
@@ -582,6 +586,7 @@ def drawings_set(ticker, items):
 # ---- tags: your own labels per ticker (UT uptrending, DT downtrending, plus any you add)
 TAGS = os.path.join(HERE, "tags.json")
 DEFAULT_TAGS = ["UT", "DT", "N/A"]
+WATCH_TAG = "Watch"     # 2026-12-08: blue "on watch" mark (click the ticker name on a grid card); listed first in every sort
 PATTERN_TAG = {"Green HTF": "SG", "Big Green Flag": "BG", "Perfect HTF": "PF", "Big Perfect Flag": "BPF"}
 # arming a flag adds its pattern as a tag; red patterns (watch only, not traded) add none
 
@@ -603,6 +608,8 @@ def tags_set(ticker=None, tags=None, vocab=None):
             d["vocab"] = [t for t in dict.fromkeys(vocab) if ok(t)][:30]
         if ticker:
             clean_t = [t for t in dict.fromkeys(tags or []) if ok(t)][:10]
+            if "DT" in clean_t:                     # 2026-12-08: a DT tag ends the "Watch" mark
+                clean_t = [t for t in clean_t if t != WATCH_TAG]
             for t in clean_t:                       # a new tag typed on a ticker joins the vocabulary
                 if t not in d["vocab"]:
                     d["vocab"].append(t)
@@ -674,7 +681,7 @@ def arm(mode, body):
     # 2026-12-03: arming also drops the UT / DT trend tags (they're for picking candidates; an armed flag is past that).
     # Watch-only (red) flags keep them.
     cur = tags_get()["tickers"].get(it["ticker"], [])
-    drop = set(PATTERN_TAG.values()) | (set() if status == "watch" else {"UT", "DT"})
+    drop = set(PATTERN_TAG.values()) | {WATCH_TAG} | (set() if status == "watch" else {"UT", "DT"})   # arming ends "Watch"
     tags_set(it["ticker"], [t for t in cur if t not in drop] + ([PATTERN_TAG[pat]] if pat in PATTERN_TAG else []))
     return it
 
