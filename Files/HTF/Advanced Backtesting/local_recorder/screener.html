@@ -50,7 +50,7 @@
   main { flex:1; display:flex; min-height:0; }
   #grid { flex:1; display:grid; gap:8px; padding:8px; overflow:auto; min-width:0; }
   .card { border:1px solid var(--line); border-radius:6px; display:flex; flex-direction:column; min-height:0; min-width:0; }
-  .card .hd { display:flex; align-items:center; flex-wrap:wrap; gap:4px 6px; padding:5px 8px; border-bottom:1px solid var(--soft); white-space:nowrap; overflow:hidden; }
+  .card .hd { display:flex; align-items:center; flex-wrap:nowrap; gap:4px 6px; padding:5px 8px; border-bottom:1px solid var(--soft); white-space:nowrap; overflow:hidden; }
   .card .tk { font-weight:700; background:var(--chip); padding:2px 7px; border-radius:4px; color:var(--fg); text-decoration:none; }
   .card .tk:hover { background:#dbe4ff; }
   .chip.src.today { background:#2962ff; color:#fff; } .chip.src.grad { background:#78909c; color:#fff; }
@@ -101,7 +101,7 @@
   .num { font-size:11px; font-weight:700; padding:1px 6px; border-radius:3px; white-space:nowrap; }
   .num.gain { background:#e6f4f1; color:#087f6b; } .num.loss { background:#fdecee; color:#c62828; }
   .num.cap { background:#eef0f3; color:#2a2e39; } .num.adr { background:#eef0f3; color:#2a2e39; }
-  .card .hd .nums { margin-left:auto; display:inline-flex; gap:4px; align-items:center; }
+  .card .hd .nums { margin-left:auto; flex:none; display:inline-flex; gap:4px; align-items:center; }
   .card .hd .lists { display:inline-flex; gap:3px; margin-right:2px; }
   .card .hd .utslot { display:inline-flex; gap:4px; }
   .card .hd .qtag[data-tag="UT"], .card .hd .dt2ut { color:#e65100; border-color:#ffb74d; }
@@ -115,7 +115,8 @@
   #infoPop .irow { display:flex; align-items:center; gap:8px; margin:3px 0; }
   #infoPop .irow b { width:56px; color:var(--muted); font-weight:600; font-size:11px; }
   #infoPop .lists { display:inline-flex; gap:3px; }
-  .card .hd .badges { display:inline-flex; gap:3px; align-items:center; }
+  .card .hd .badges { display:inline-flex; gap:3px; align-items:center; min-width:0; overflow:hidden; flex:0 1 auto; }
+  .card .hd .tk, .card .hd .mv, .card .hd .utslot { flex:none; }
   .card .hd .when { flex:1 1 0; min-width:0; white-space:nowrap; }   /* shrinks (ellipsis) so the number boxes stay on line 1 */
   .card .hd .when { color:var(--muted); font-size:11px; overflow:hidden; text-overflow:ellipsis; }
   /* tags: your own labels per ticker + the filter at the top right */
@@ -1047,7 +1048,7 @@ function decorate() {
     el.innerHTML = a.map(x => ` <span class="chip ${x.status === "watch" ? "watch" : "arm"} rm" data-rm="${x.id}" data-kind="${x.status}"` +
                  ` title="${x.pattern}, R1 ${fmt.px(x.r1)} -- click to ${x.status === "watch" ? "remove from watch" : "disarm"}">` +
                  `${x.status === "watch" ? "WATCH" : "ARMED"} ${CHIP_PAT(x.pattern)} ✕</span>`).join("") +
-      tagsOf(t).filter(x => x !== WATCH).map(x => ` <span class="tag ${x.replace("/", "")}">${x}</span>`).join("");
+      tagsOf(t).filter(x => x !== WATCH && !(a.length && ["SG", "BG", "PF", "BPF"].includes(x))).map(x => ` <span class="tag ${x.replace("/", "")}">${x}</span>`).join("");
     const tk = el.parentElement && el.parentElement.querySelector(".tk");
     if (tk) { const w = isWatched(t); tk.classList.toggle("watch", w); tk.textContent = t;
               tk.title = w ? "On watch: click to un-watch (Ctrl+click opens the full chart)" : "Click = put on watch (blue, listed first) · Ctrl+click opens the full chart"; }
