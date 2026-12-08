@@ -247,6 +247,8 @@
   #sheetUp:disabled { opacity:.6; cursor:wait; }
   #sheetMsg a { color:#0f9d58; }
   #sheetMsg .err { color:#f23645; }
+  #sheetWarn { display:none; background:#f23645; color:#fff; font-weight:700; padding:3px 10px; border-radius:12px; animation:sheetPulse 1.6s ease-in-out infinite; }
+  @keyframes sheetPulse { 50% { opacity:.55; } }
 </style>
 </head>
 <body>
@@ -263,7 +265,7 @@
     title="Type a ticker: only matches stay on the current tab (the tab counts show where it is). Enter / 🔍 searches, Esc clears. Shortcut: /">
     <button id="qGo" title="Search">🔍</button><button id="qClr" title="Clear the search">✕</button></span>
   <div class="rightbox">
-    <span class="sheetbox"><span id="sheetMsg"></span><button id="sheetUp" title="Rewrite the HTF Entry Sheet (Google Sheet) with every armed flag, for the VPS's 09:29:30 ET read">⬆ Upload to Google Sheet</button></span>
+    <span class="sheetbox"><span id="sheetMsg"></span><span id="sheetWarn"></span><button id="sheetUp" title="Rewrite the HTF Entry Sheet (Google Sheet) with every armed flag, for the VPS's 09:29:30 ET read">⬆ Upload to Google Sheet</button></span>
     <div id="spy" class="spy">SPY …</div>
   </div>
 </header>
@@ -1241,6 +1243,20 @@ async function buildMini(a) {
 init().catch(e => { $("grid").innerHTML = `<div class="empty" style="padding:20px">Error: ${e.message}</div>`; });
 
 // ---------------- Upload to Google Sheet (HTF Entry Sheet, read by the VPS at 09:29:30 ET)
+// red "NOT SENT YET" badge until the Entry Sheet is uploaded for the next trade day (new data each morning re-arms it)
+async function sheetStatus() {
+  const w = $("sheetWarn");
+  try {
+    const s = await getJSON("/api/scr/sheet_status");
+    w.style.display = s.sent ? "none" : "inline-block";
+    const md = d => d ? d.slice(5).replace("-", "/") : "";
+    w.textContent = `NOT SENT YET · ${md(s.trade_day)}`;
+    w.title = `The Entry Sheet hasn't been uploaded for ${s.trade_day}` + (s.last ? ` (last upload ${s.last.at.replace("T", " ").slice(0, 16)}, for ${s.last.trade_day})` : "");
+  } catch (e) { w.style.display = "none"; }       // old server without the endpoint: no badge
+}
+sheetStatus();
+window.addEventListener("focus", sheetStatus);
+setInterval(sheetStatus, 5 * 60 * 1000);
 $("sheetUp").onclick = async () => {
   const b = $("sheetUp"), m = $("sheetMsg");
   b.disabled = true; m.textContent = "checking…";
@@ -1255,6 +1271,7 @@ $("sheetUp").onclick = async () => {
     const r = await postJSON("/api/scr/sheet_upload", {});
     const t = new Date().toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
     m.innerHTML = `✓ ${r.uploaded} rows at ${t} · <a href="${r.url}" target="_blank">open sheet</a>`;
+    sheetStatus();
   } catch (e) {
     m.innerHTML = `<span class="err">upload failed: ${e.message}</span>`;
   } finally { b.disabled = false; }

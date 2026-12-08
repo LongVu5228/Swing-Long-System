@@ -35,3 +35,4 @@ Files/HTF/backtest_outputs/
 Files/HTF/Advanced Backtesting/data_cache_intraday/
 Files/HTF/Advanced Backtesting/chart_exports/
 Files/HTF/rank_strength_results.csv
+Files/HTF/Advanced Backtesting/local_recorder/sheet_last_upload.json

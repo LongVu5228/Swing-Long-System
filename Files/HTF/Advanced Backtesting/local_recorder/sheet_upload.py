@@ -28,6 +28,7 @@ COLS = ["Ticker", "R1", "Pattern", "Armed On", "ADR14 %", "Prior Close", "SPY Ga
 LAST_COL = "J"
 STALE_SESSIONS = 5
 SHEET_URL = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/edit"
+LAST = os.path.join(HERE, "sheet_last_upload.json")     # last successful upload (drives the "NOT SENT" badge)
 
 
 def next_session(day):
@@ -93,7 +94,21 @@ def upload():
         ws.update(out["rows"], f"A2:{LAST_COL}{1 + len(out['rows'])}", value_input_option="RAW")
     out["uploaded"] = len(out["rows"])
     out["at"] = datetime.now().isoformat(timespec="seconds")
+    import json
+    with open(LAST, "w", encoding="utf-8") as fh:
+        json.dump({"at": out["at"], "trade_day": out["trade_day"], "latest": out["latest"], "rows": out["uploaded"]}, fh)
     return out
+
+
+def status():
+    """Has the sheet been sent for the next trade day? (trade day = the session after the latest scan in the data)"""
+    import json
+    trade_day = next_session(SD.scan_dates()[-1])
+    last = None
+    if os.path.exists(LAST):
+        with open(LAST, encoding="utf-8") as fh:
+            last = json.load(fh)
+    return {"trade_day": trade_day, "sent": bool(last and last.get("trade_day") == trade_day), "last": last}
 
 
 if __name__ == "__main__":

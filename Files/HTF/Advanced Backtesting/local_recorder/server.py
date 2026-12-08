@@ -555,6 +555,9 @@ class H(BaseHTTPRequestHandler):
                 return self._send(400, {"error": str(e)})
         if u.path == "/api/scr/armed":
             return self._send(200, SD.clean(SD.armed_view(q.get("mode", "replay"), q.get("asof") or SD.scan_dates()[-1])))
+        if u.path == "/api/scr/sheet_status":                  # sent yet for the next trade day? (header badge)
+            import sheet_upload
+            return self._send(200, SD.clean(sheet_upload.status()))
         if u.path == "/api/scr/sheet_preview":                 # what "Upload to Google Sheet" would write (nothing sent)
             import sheet_upload
             return self._send(200, SD.clean(sheet_upload.build_rows()))
