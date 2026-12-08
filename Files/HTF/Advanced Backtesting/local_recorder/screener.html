@@ -1049,7 +1049,7 @@ function decorate() {
                  `${x.status === "watch" ? "WATCH" : "ARMED"} ${CHIP_PAT(x.pattern)} ✕</span>`).join("") +
       tagsOf(t).filter(x => x !== WATCH).map(x => ` <span class="tag ${x.replace("/", "")}">${x}</span>`).join("");
     const tk = el.parentElement && el.parentElement.querySelector(".tk");
-    if (tk) { const w = isWatched(t); tk.classList.toggle("watch", w); tk.textContent = (w ? "👁 " : "") + t;
+    if (tk) { const w = isWatched(t); tk.classList.toggle("watch", w); tk.textContent = t;
               tk.title = w ? "On watch: click to un-watch (Ctrl+click opens the full chart)" : "Click = put on watch (blue, listed first) · Ctrl+click opens the full chart"; }
   });
   // Quick-tag buttons next to Backlog: DT-tagged cards get "→ UT" (2026-12-03); with the Untagged filter on, untagged
