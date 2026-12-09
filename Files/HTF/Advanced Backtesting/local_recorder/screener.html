@@ -201,6 +201,13 @@
   .ac.collapsed .tiles, .ac.collapsed .mini { display:none; }
   .ac.collapsed { padding-bottom:6px; }
   .colbtn { border:0; background:none; padding:0 4px 0 0; font-size:14px; color:var(--fg); cursor:pointer; }
+  #disarmAsk { position:fixed; inset:0; background:#0006; z-index:200; display:flex; align-items:center; justify-content:center; }
+  #disarmAsk .box { background:#fff; border-radius:10px; padding:16px 18px; box-shadow:0 8px 30px #0004; min-width:320px; }
+  #disarmAsk .q { font-size:15px; margin-bottom:8px; } #disarmAsk .sub { color:var(--muted); font-size:12px; margin-bottom:6px; }
+  #disarmAsk .btns { display:flex; gap:6px; flex-wrap:wrap; }
+  #disarmAsk button { font:inherit; font-size:13px; padding:5px 12px; border-radius:8px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  #disarmAsk button.ut { color:#e65100; border-color:#ffb74d; font-weight:700; } #disarmAsk button.dt { color:#c62828; border-color:#ef9a9a; font-weight:700; }
+  #disarmAsk button:hover { filter:brightness(.95); background:#f5f6f8; }
   .chip.rm { cursor:pointer; } .chip.rm:hover { filter:brightness(0.92); text-decoration:line-through; }
   .card .body { flex:1; min-height:0; position:relative; }
   .card .msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--muted); }
@@ -462,8 +469,8 @@ async function init() {
     const c = e.target.closest(".chip.rm"); if (!c) return;
     e.preventDefault(); e.stopPropagation();
     const t = c.closest(".badges").dataset.t, w = c.dataset.kind === "watch";
-    if (!confirm(w ? `Remove ${t} from watch?` : `Disarm ${t}?`)) return;
-    await disarmNow(c.dataset.rm, t, w);
+    const ch = await disarmAsk(t, w); if (!ch) return;
+    await disarmNow(c.dataset.rm, t, w, ch);
   });
 }
 function markTF() { document.querySelectorAll("#tfs button").forEach(b => b.classList.toggle("on", b.dataset.tf === S.tf)); }
@@ -1174,7 +1181,28 @@ function histNote(a) {               // history: when it touched R1 (auto-disarm
   if (a.crossed_on) return crossNote(a);
   return `disarmed ${md(a.updated)}`;
 }
-async function disarmNow(id, ticker, watch) {
+// 2026-12-08: disarming asks which trend tag the ticker should go back to: UT / DT / leave tags as they are.
+// Resolves "UT" | "DT" | "keep", or null = cancelled. Keys: U, D, Enter = keep, Esc = cancel.
+function disarmAsk(ticker, watch) {
+  return new Promise(res => {
+    const bg = document.createElement("div"); bg.id = "disarmAsk";
+    bg.innerHTML = `<div class="box"><div class="q">${watch ? "Remove" : "Disarm"} <b>${ticker}</b>${watch ? " from watch" : ""}?</div>
+      <div class="sub">Tag it as</div>
+      <div class="btns"><button data-c="UT" class="ut">UT <kbd>U</kbd></button><button data-c="DT" class="dt">DT <kbd>D</kbd></button>
+      <button data-c="keep">${watch ? "Remove" : "Disarm"}, no tag change <kbd>Enter</kbd></button><button data-c="">Cancel <kbd>Esc</kbd></button></div></div>`;
+    const done = v => { document.removeEventListener("keydown", key, true); bg.remove(); res(v); };
+    const key = e => {
+      const k = e.key.toLowerCase(), v = k === "u" ? "UT" : k === "d" ? "DT" : k === "enter" ? "keep" : k === "escape" ? null : undefined;
+      if (v !== undefined) { e.preventDefault(); e.stopPropagation(); done(v); }
+    };
+    bg.addEventListener("click", e => { const b = e.target.closest("[data-c]"); if (b) done(b.dataset.c || null); else if (e.target === bg) done(null); });
+    document.addEventListener("keydown", key, true);
+    document.body.appendChild(bg);
+  });
+}
+async function disarmNow(id, ticker, watch, choice = "keep") {
+  if (choice === "UT" || choice === "DT")          // swap in the chosen trend tag (pattern tag and the rest stay)
+    saveTags(ticker, tagsOf(ticker).filter(x => x !== "UT" && x !== "DT" && x !== WATCH).concat(choice)).then(() => { S.tagsDirty = false; renderTagFilter(); decorate(); });
   // instant: take it off the page first, then tell the server (the full refresh follows in the background)
   if (S.armed) { S.armed.active = S.armed.active.filter(a => a.id !== id); S.armed.watch = S.armed.watch.filter(a => a.id !== id);
                  S.armed.touched = (S.armed.touched || []).filter(a => a.id !== id); }
@@ -1222,7 +1250,8 @@ function renderPanel() {
     }
     const b = e.target.closest("[data-dis]"); if (!b) return;
     const it = A.active.concat(A.watch, A.touched || []).find(a => a.id === b.dataset.dis);
-    if (it && confirm(`Disarm ${it.ticker}?`)) await disarmNow(it.id, it.ticker, it.status === "watch");
+    if (!it) return;
+    const ch = await disarmAsk(it.ticker, it.status === "watch"); if (ch) await disarmNow(it.id, it.ticker, it.status === "watch", ch);
   };
 }
 async function buildMini(a) {
