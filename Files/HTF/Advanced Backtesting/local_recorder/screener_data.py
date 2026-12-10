@@ -871,13 +871,14 @@ def _follow(tickers, day, upto):
     out = {}
     if not tickers or day >= upto:
         return out
+    from htf_backtest.market_store import read_retry     # waits out the updater's file swap
     base = {t: re.split(r"[.^]", t)[0] for t in tickers}
     frames = []
     for y in range(int(day[:4]), int(upto[:4]) + 1):
         p = os.path.join(DATA, "market_daily", f"{y}.parquet")
         if os.path.exists(p):
-            frames.append(pd.read_parquet(p, columns=["date", "ticker", "high", "close"],
-                                          filters=[("ticker", "in", sorted(set(base.values())))]))
+            frames.append(read_retry(lambda: pd.read_parquet(p, columns=["date", "ticker", "high", "close"],
+                                                             filters=[("ticker", "in", sorted(set(base.values())))])))
     if not frames:
         return out
     m = pd.concat(frames)

@@ -225,11 +225,27 @@ def read_ticker(ticker: str, end: str = None) -> pd.DataFrame:
     files = sorted(f for f in os.listdir(STORE) if f[:4].isdigit() and f.endswith(".parquet")) if os.path.isdir(STORE) else []
     if not files:
         return pd.DataFrame(columns=COLS)
-    dset = ds.dataset([os.path.join(STORE, f) for f in files], format="parquet")
     flt = ds.field("ticker") == ticker
     if end:
         flt = flt & (ds.field("date") <= end)
-    return dset.to_table(filter=flt).to_pandas().sort_values("date").reset_index(drop=True)
+
+    def read():
+        dset = ds.dataset([os.path.join(STORE, f) for f in files], format="parquet")
+        return dset.to_table(filter=flt).to_pandas()
+    return read_retry(read).sort_values("date").reset_index(drop=True)
+
+
+def read_retry(fn, tries=12):
+    """Run a store read, retrying while the updater is swapping a year file (2026-12-10: WinError 32 in the morning
+    update, when a split rewrites every year). The swap itself takes milliseconds; waits add up to ~13 s at most."""
+    import time
+    for k in range(tries):
+        try:
+            return fn()
+        except (PermissionError, FileNotFoundError):
+            if k == tries - 1:
+                raise
+            time.sleep(0.2 * (k + 1))
 
 
 def main():
