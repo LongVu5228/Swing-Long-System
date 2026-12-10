@@ -54,7 +54,9 @@ _throttle = {"free": False, "last": 0.0}
 
 
 def _api_get(url, params=None):
-    for attempt in range(1, MAX_RETRIES + 1):
+    attempt, limited = 0, 0
+    while attempt < MAX_RETRIES:
+        attempt += 1
         if _throttle["free"]:
             wait = _FREE_TIER_GAP_S - (time.time() - _throttle["last"])
             if wait > 0:
@@ -65,8 +67,12 @@ def _api_get(url, params=None):
         except requests.exceptions.RequestException:
             time.sleep(2 ** attempt)
             continue
-        if resp.status_code == 429:
-            time.sleep(2 ** attempt)
+        if resp.status_code == 429:       # rate limit (free plan: 5 calls/min): wait it out, not counted as a failed try
+            limited += 1
+            if limited > 20:
+                return None
+            attempt -= 1
+            time.sleep(_FREE_TIER_GAP_S)
             continue
         if resp.status_code == 404:
             return None

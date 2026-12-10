@@ -155,7 +155,9 @@ def apply_splits(verbose=True):
     url, params, splits = f"{mb.BASE_URL}/v3/reference/splits", {"apiKey": mb.API_KEY, "execution_date.gte": since,
                                                                  "execution_date.lte": today, "limit": 1000}, []
     while url:
-        data = mb._api_get(url, params) or {}
+        data = mb._api_get(url, params)
+        if data is None:                  # no answer: leave split_check where it is, so the next update asks again
+            raise RuntimeError("split list unavailable (will retry on the next update)")
         splits += data.get("results") or []
         url, params = data.get("next_url"), {"apiKey": mb.API_KEY}
     applied = set(st.get("splits_applied", []))
@@ -163,7 +165,7 @@ def apply_splits(verbose=True):
     # Measure instead of assuming: whether bars fetched around the execution day already carry the split depends on
     # when they were fetched. Compare stored closes before the split with a fresh adjusted pull (1 call per split);
     # rescale only if they differ by roughly the split ratio.
-    factors = {}
+    factors, pending = {}, []             # pending: no answer from the API -> must be checked again next time
     for s in todo:
         ex = s["execution_date"]
         old = read_ticker(s["ticker"])
@@ -172,7 +174,10 @@ def apply_splits(verbose=True):
             continue
         a = (pd.Timestamp(old.date.iloc[0]) - pd.Timedelta(days=1)).strftime("%Y-%m-%d")
         fresh = mb._api_get(f"{mb.BASE_URL}/v2/aggs/ticker/{s['ticker']}/range/1/day/{a}/{old.date.iloc[-1]}",
-                            {"apiKey": mb.API_KEY, "adjusted": "true"}) or {}
+                            {"apiKey": mb.API_KEY, "adjusted": "true"})
+        if fresh is None:
+            pending.append(s)
+            continue
         fr = {datetime.utcfromtimestamp(r["t"] / 1000).strftime("%Y-%m-%d"): r["c"] for r in fresh.get("results") or []}
         both = [(c, fr[d]) for d, c in zip(old.date, old.close) if d in fr and fr[d]]
         if not both:
@@ -196,8 +201,8 @@ def apply_splits(verbose=True):
         _write_year(y, df)
     if verbose and factors:
         print("  rescaled:", {k[0]: round(v, 4) for k, v in factors.items()})
-    st["splits_applied"] = sorted(applied | {s["id"] for s in todo})
-    st["split_check"] = today
+    st["splits_applied"] = sorted(applied | {s["id"] for s in todo} - {s["id"] for s in pending})
+    st["split_check"] = min([today] + [s["execution_date"] for s in pending])
     _save_state(st)
     if verbose:
         print(f"splits since {since}: {len(splits)} found, {len(todo)} checked, {len(factors)} needed rescaling")
