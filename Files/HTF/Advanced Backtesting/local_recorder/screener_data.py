@@ -135,10 +135,28 @@ def scan_dates():
     global _DATES
     _fresh()
     if _DATES is None:
-        ds = set()
-        for f in sorted(os.listdir(RAW)):
-            if f.endswith(".parquet"):
-                ds |= set(pd.read_parquet(os.path.join(RAW, f), columns=["date"]).date.astype(str).str[:10].unique())
+        # each raw file's dates are remembered on disk until that file changes (reading all 22 took ~5 s every start)
+        memo, known, ds = os.path.join(LIST_CACHE, "_scan_dates.json"), {}, set()
+        try:
+            with open(memo, encoding="utf-8") as fh:
+                known = json.load(fh)
+        except (OSError, ValueError):
+            pass
+        now = {}
+        for f, mt in _raw_sig():
+            old = known.get(f)
+            now[f] = old if old and old["mtime"] == mt else {"mtime": mt, "dates": sorted(
+                set(pd.read_parquet(os.path.join(RAW, f), columns=["date"]).date.astype(str).str[:10].unique()))}
+            ds |= set(now[f]["dates"])
+        if now != known:
+            try:
+                os.makedirs(LIST_CACHE, exist_ok=True)
+                tmp = f"{memo}.{os.getpid()}.{threading.get_ident()}.tmp"
+                with open(tmp, "w", encoding="utf-8") as fh:
+                    json.dump(now, fh)
+                os.replace(tmp, memo)
+            except OSError:                              # only a speed-up: never fail the page over it
+                pass
         _DATES = sorted(ds)
     return sorted(set(_DATES) | set(_live_dates()))
 
@@ -502,7 +520,11 @@ def earnings(sym):
     if _EARN is None:
         e = pd.read_parquet(os.path.join(DATA, "earnings_benzinga.parquet"), columns=["ticker", "date"])
         e["date"] = pd.to_datetime(e.date).dt.strftime("%Y-%m-%d")
-        _EARN = {t: sorted(set(g.date)) for t, g in e.groupby("ticker")}
+        by = {}
+        for t, d in zip(e.ticker.tolist(), e.date.tolist()):
+            if isinstance(t, str) and isinstance(d, str):
+                by.setdefault(t, set()).add(d)
+        _EARN = {t: sorted(v) for t, v in by.items()}
     return _EARN.get(re.split(r"[.^]", sym)[0], [])
 
 
