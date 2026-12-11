@@ -534,6 +534,7 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/scr/lists":
             d = q.get("date") or SD.scan_dates()[-1]
             out = SD.lists_for(d)
+            threading.Thread(target=SD.preload_day, args=(d,), daemon=True).start()   # the day's charts in one read, in the background
             out["spy"] = SD.spy_status(d)
             return self._send(200, SD.clean(out))
         if u.path == "/api/scr/bars":
@@ -728,8 +729,19 @@ if __name__ == "__main__":
             if MS.coverage():
                 n = MS.update(verbose=False)
                 print(f"market store up to date: {MS.coverage()[1]} (+{n} sessions)")
+                import screener_data as SD
+                SD.preload_day(SD.scan_dates()[-1])            # ready before the page asks
         except Exception as exc:  # noqa: BLE001
             print("market store update skipped:", exc)
+    def _warm():
+        """Load what every page open needs (earnings dates, the latest day's bars) before the page asks for it."""
+        try:
+            import screener_data as SD
+            SD.earnings("SPY")
+            SD.preload_day(SD.scan_dates()[-1])
+        except Exception as exc:  # noqa: BLE001
+            print("warm-up skipped:", exc)
+    threading.Thread(target=_warm, daemon=True).start()
     def _refresh_loop():
         """Startup pull, then every 30 min: P123 checks for missing days locally (no API call when none are due);
         when a new scan day lands, bring the market store up too. The pages follow the new latest day on their own."""

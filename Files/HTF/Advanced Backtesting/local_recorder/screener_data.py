@@ -360,9 +360,10 @@ def _read(p):
     return df.sort_values("date").drop_duplicates("date", keep="last").reset_index(drop=True)
 
 
-def _from_store(ticker, asof):
+def _from_store(ticker, asof, st=None):
     """Bars from the all-stock store (htf_backtest.market_store), with pre-store history prepended from the old
-    per-ticker caches. None if the store doesn't cover asof for this ticker (then the old path runs)."""
+    per-ticker caches. None if the store doesn't cover asof for this ticker (then the old path runs).
+    st: this ticker's store bars if already read (preload)."""
     try:
         from htf_backtest import market_store as MS
         cov = MS.coverage()
@@ -370,7 +371,8 @@ def _from_store(ticker, asof):
         return None
     if not cov or asof < cov[0]:
         return None
-    st = MS.read_ticker(ticker, asof)
+    if st is None:
+        st = MS.read_ticker(ticker, asof)
     if st.empty or st.date.iloc[-1] < min(asof, cov[1]):
         return None                                   # not traded through asof in the store: let the old path try
     st = st.drop(columns=["ticker"])
@@ -392,14 +394,46 @@ def _store_sig():
     return os.path.getmtime(p) if os.path.exists(p) else 0
 
 
+_PRELOAD = threading.Lock()
+
+
+def preload(tickers, asof):
+    """Read many tickers' bars in one pass into bars_for's cache. Only a speed-up: whatever it can't serve (names the
+    store doesn't cover, or any error) is simply left for bars_for to load the usual way. Returns how many were added."""
+    try:
+        from htf_backtest import market_store as MS
+        with _PRELOAD:
+            sig = _store_sig()
+            miss = [t for t in dict.fromkeys(tickers) if "^" not in t and (t, asof, sig) not in _BCACHE]
+            if len(miss) < 2:
+                return 0
+            n = 0
+            for t, st in MS.read_many(miss, asof).items():
+                s = _from_store(t, asof, st)
+                if s is not None:
+                    _BCACHE[(t, asof, sig)] = s
+                    n += 1
+            return n
+    except Exception as exc:  # noqa: BLE001
+        print("preload skipped:", exc)
+        return 0
+
+
+def preload_day(day):
+    """Everything the screener shows for a day: Today + Graduates, the live armed list, SPY."""
+    L = lists_for(day)
+    return preload(["SPY", *(i["ticker"] for i in _load("live")), *L["badges"], *L["gbadges"]], day)
+
+
 def bars_for(ticker, asof):
     """Cached wrapper (2026-11-26: re-reading the store for every armed ticker on every refresh took ~0.3 s each)."""
     key = (ticker, asof, _store_sig())
-    if key not in _BCACHE:
-        if len(_BCACHE) > 600:
+    df = _BCACHE.get(key, _BCACHE)                        # _BCACHE itself = "not cached" (None is a valid value)
+    if df is _BCACHE:
+        if len(_BCACHE) > 1200:
             _BCACHE.clear()
-        _BCACHE[key] = _bars_for(ticker, asof)
-    return _BCACHE[key]
+        df = _BCACHE[key] = _bars_for(ticker, asof)
+    return df
 
 
 def _bars_for(ticker, asof):
@@ -726,7 +760,10 @@ def spy_gate(day):
     """The entry rule's SPY filter for a session: SPY's PRIOR close vs its 200-day SMA (True = entries allowed)."""
     if day in _SPYGATE:
         return _SPYGATE[day]
-    s = bars_for("SPY", day)
+    last = scan_dates()[-1]                               # one SPY read for every day asked, cut to the day (2026-12-11)
+    s = bars_for("SPY", max(day, last)) if day >= "2018-01-02" else bars_for("SPY", day)
+    if s is not None:
+        s = s[s.date <= day].reset_index(drop=True)
     if s is None or len(s) < 201:
         p = os.path.join(DATA, "index_SPY.parquet")
         s = _read(p)
@@ -753,6 +790,7 @@ def armed_view(mode, asof):
     latest = scan_dates()[-1] if scan_dates() else asof
     cut30 = d10(pd.Timestamp(asof) - pd.Timedelta(days=30))
     newly = {}                                           # id -> touch day, saved below (live list, latest day only)
+    preload([i["ticker"] for i in _load(mode) if i["armed_on"] <= asof], asof)
     for it in _load(mode):
         if it["armed_on"] > asof:
             continue                                     # armed after the replay date: hide
@@ -816,19 +854,31 @@ def armed_view(mode, asof):
             "spy_ok": spy_gate(asof), "settings": s, "asof": asof, "mode": mode}
 
 
+class Ready(list):
+    """A list already free of NaN / inf / numpy values: clean() passes it through (it was most of a chart's load time)."""
+
+
+def _bar_rows(df):
+    cols = df[["open", "high", "low", "close", "volume"]]
+    rows = [list(r) for r in zip(df.date.tolist(), *(cols[c].tolist() for c in cols))]
+    return Ready(rows) if np.isfinite(cols.to_numpy(dtype=float)).all() else rows
+
+
 def chart_payload(ticker, asof):
     df = bars_for(ticker, asof)
     if df is None:
         return None
     a = adr14(df)
     return {"ticker": ticker, "asof": asof,
-            "bars": [[d, o, h, l, c, v] for d, o, h, l, c, v in zip(df.date, df.open, df.high, df.low, df.close, df.volume)],
+            "bars": _bar_rows(df),
             "earnings": [d for d in earnings(ticker) if df.date.iloc[0] <= d <= asof],
             "earnings_next": next((d for d in earnings(ticker) if d > asof), None),
             "flags": past_flags(ticker, asof, df), "adr": a}
 
 
 def clean(o):
+    if isinstance(o, Ready):
+        return o
     if isinstance(o, float):
         return None if (math.isnan(o) or math.isinf(o)) else o
     if isinstance(o, dict):

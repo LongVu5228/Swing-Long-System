@@ -240,6 +240,20 @@ def read_ticker(ticker: str, end: str = None) -> pd.DataFrame:
     return read_retry(read).sort_values("date").reset_index(drop=True)
 
 
+def read_many(tickers, end: str = None) -> dict:
+    """{ticker: the same frame read_ticker gives} for many tickers in ONE pass over the year files (2026-12-11: ~300
+    tickers in ~1 s, against ~0.4 s EACH one at a time)."""
+    files = sorted(f for f in os.listdir(STORE) if f[:4].isdigit() and f.endswith(".parquet")) if os.path.isdir(STORE) else []
+    tickers = sorted(set(tickers))
+    if not files or not tickers:
+        return {}
+    flt = ds.field("ticker").isin(tickers)
+    if end:
+        flt = flt & (ds.field("date") <= end)
+    df = read_retry(lambda: ds.dataset([os.path.join(STORE, f) for f in files], format="parquet").to_table(filter=flt).to_pandas())
+    return {t: g.sort_values("date").reset_index(drop=True) for t, g in df.groupby("ticker", sort=False)}
+
+
 def read_retry(fn, tries=12):
     """Run a store read, retrying while the updater is swapping a year file (2026-12-10: WinError 32 in the morning
     update, when a split rewrites every year). The swap itself takes milliseconds; waits add up to ~13 s at most."""
