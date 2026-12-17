@@ -103,10 +103,16 @@ def _sessions(start: str, end: str):
     return [d.strftime("%Y-%m-%d") for d in td[(td >= pd.Timestamp(start)) & (td <= pd.Timestamp(end))]]
 
 
+# The paid Massive plan serves today's grouped bars right after the close; the free plan (since 2026-12-13) refuses
+# them with 403 "Attempted to request today's data before end of day" until the ET date rolls over.
+SAME_DAY_BARS = False
+
+
 def _last_complete_session():
-    """Today counts only after ~16:30 ET (bars settle after the close)."""
+    """Free plan: never today (the next startup/refresh picks it up). Paid plan: today counts after ~16:30 ET."""
     now = pd.Timestamp.now(tz=config.ET)
-    end = now.normalize() if now.hour * 60 + now.minute >= 16 * 60 + 30 else now.normalize() - pd.Timedelta(days=1)
+    after_close = now.hour * 60 + now.minute >= 16 * 60 + 30
+    end = now.normalize() if SAME_DAY_BARS and after_close else now.normalize() - pd.Timedelta(days=1)
     return end.strftime("%Y-%m-%d")
 
 

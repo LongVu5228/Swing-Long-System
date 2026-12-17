@@ -27,6 +27,7 @@ The key comes from the repo-root .env (MASSIVE_API_KEY, else POLYGON_API_KEY), n
 
 import argparse
 import os
+import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -79,7 +80,13 @@ def _api_get(url, params=None):
         if resp.status_code >= 500:
             time.sleep(2 ** attempt)
             continue
-        resp.raise_for_status()
+        if resp.status_code >= 400:   # own message: requests' default puts the full URL, apiKey included, in logs
+            try:
+                why = resp.json().get("message") or resp.reason
+            except ValueError:
+                why = resp.reason
+            safe_url = re.sub(r"apiKey=[^&]+", "apiKey=***", resp.url)
+            raise requests.HTTPError(f"{resp.status_code} {why} ({safe_url})", response=resp)
         return resp.json()
     return None
 
