@@ -1,0 +1,39 @@
+// This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © mcsnowman
+// English translation of the original German script ("Historisches KGV & Durchschnitt"); logic unchanged.
+
+//@version=6
+indicator("Historical P/E Ratio & Average", shorttitle="P/E", overlay=false, precision=2)
+
+// ─── Inputs ─────────────────────────────────────────────────
+period      = input.string("TTM", "EPS Period", options=["TTM", "FY", "FQ"])
+averageType = input.string("All-Time Average", "Average Type", options=["All-Time Average", "Moving (SMA)"])
+smaLength   = input.int(252, "SMA Length (bars)", minval=1, tooltip="Only used with 'Moving (SMA)'. 252 ≈ 1 trading year on a daily chart.")
+maxPE       = input.float(100.0, "Ignore P/E above", minval=0, tooltip="Hides extreme spikes (e.g. when earnings are very small).")
+
+// ─── Earnings per share (EPS) ───────────────────────────────
+eps = request.financial(syminfo.tickerid, "EARNINGS_PER_SHARE", period, ignore_invalid_symbol = true)
+
+// ─── P/E (only meaningful when earnings are positive) ───────
+pe      = (not na(eps) and eps > 0) ? close / eps : na
+peClean = (not na(pe) and pe <= maxPE) ? pe : na
+
+// ─── Average ────────────────────────────────────────────────
+var float total = 0.0
+var int   count = 0
+if not na(peClean)
+    total += peClean
+    count += 1
+allTimeAvg = count > 0 ? total / count : na
+
+avg = averageType == "All-Time Average" ? allTimeAvg : ta.sma(peClean, smaLength)
+
+// ─── Output ─────────────────────────────────────────────────
+plot(peClean, "P/E",     color=color.new(color.blue, 0),   linewidth=2)
+plot(avg,     "Avg P/E", color=color.new(color.orange, 0), linewidth=2)
+
+// Info box, top right, with the current values
+var table info = table.new(position.top_right, 1, 2, bgcolor=color.new(color.gray, 80), border_width=1)
+if barstate.islast
+    table.cell(info, 0, 0, "P/E now: " + (na(peClean) ? "N/A" : str.tostring(peClean, "#.##")), text_color=color.blue)
+    table.cell(info, 0, 1, "Avg P/E: " + (na(avg)     ? "N/A" : str.tostring(avg, "#.##")),     text_color=color.orange)
