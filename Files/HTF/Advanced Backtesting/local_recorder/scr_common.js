@@ -239,7 +239,11 @@ function drawCancel() {
   // and a still-active trend mode would redraw the preview from inside that event (2026-11-25 stack overflow)
   const h = DRAW.active;
   DRAW.mode = null; DRAW.first = null; drawToast("");
-  if (h && h.tmp) h.tmp.setData([]);
+  if (h && h.tmp) {
+    const vr = h.chart.timeScale().getVisibleLogicalRange();
+    h.tmp.setData([]);
+    if (vr) h.chart.timeScale().setVisibleLogicalRange(vr);
+  }
   for (const h of DRAW.handles) h.el.style.cursor = "";
 }
 
@@ -309,7 +313,11 @@ function attachDrawings(h, ticker) {
     if (!DRAW.mode && !DRAW.drag) h.el.style.cursor = h.mouse && h.nearest() >= 0 ? "move" : "";
     if (DRAW.mode === "trend" && DRAW.first && DRAW.active === h && p.point) {
       const q = pointAt(p);
-      if (q) { inMove = true; try { h.tmp.setData(seg(DRAW.first, q)); } finally { inMove = false; } }
+      if (q) {                // pin the view: re-setting the preview's data made the chart scroll (2026-12-23)
+        const vr = h.chart.timeScale().getVisibleLogicalRange();
+        inMove = true;
+        try { h.tmp.setData(seg(DRAW.first, q)); if (vr) h.chart.timeScale().setVisibleLogicalRange(vr); } finally { inMove = false; }
+      }
     }
   });
   h.chart.subscribeClick(p => {

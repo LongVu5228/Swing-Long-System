@@ -390,7 +390,7 @@ function pointAt(x, y) {           // chart pixel -> [bar date, price], or null 
   const i = Math.round(lg); if (i < 0 || i >= bars.length) return null;
   const pr = candles.coordinateToPrice(y); return pr === null ? null : [bars[i].time, +pr.toFixed(4)];
 }
-function trendCancel() { trendFirst = null; inPrev = true; try { tmpLine.setData([]); } finally { inPrev = false; } }
+function trendCancel() { trendFirst = null; const vr = chart.timeScale().getVisibleLogicalRange(); inPrev = true; try { tmpLine.setData([]); if (vr) chart.timeScale().setVisibleLogicalRange(vr); } finally { inPrev = false; } }
 function nearestDrawing() {        // index of the line under the mouse (within 8 px), else -1
   if (!mouseXY) return -1;
   const {x, y} = mouseXY, ts = chart.timeScale(); let best = -1, bd = 8;
@@ -412,7 +412,7 @@ function nearestDrawing() {        // index of the line under the mouse (within 
 chart.subscribeCrosshairMove(p => {
   if (inPrev) return;
   mouseXY = p.point || null;
-  if (trendFirst && p.point) { const q = pointAt(p.point.x, p.point.y); if (q) { inPrev = true; try { tmpLine.setData(segOf(trendFirst, q)); } finally { inPrev = false; } } }
+  if (trendFirst && p.point) { const q = pointAt(p.point.x, p.point.y); if (q) { const vr = chart.timeScale().getVisibleLogicalRange(); inPrev = true; try { tmpLine.setData(segOf(trendFirst, q)); if (vr) chart.timeScale().setVisibleLogicalRange(vr); } finally { inPrev = false; } } }
 });
 document.getElementById("chart").addEventListener("contextmenu", e => {
   e.preventDefault(); if (!cur || !bars.length) return;
