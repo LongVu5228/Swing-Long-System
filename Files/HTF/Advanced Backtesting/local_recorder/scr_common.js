@@ -338,6 +338,27 @@ function attachDrawings(h, ticker) {
     drawingsSave(ticker);
   });
 
+  // right-click = one-hand trendline (2026-12-23): 1st right-click starts it, 2nd right-click (or a left click) ends it
+  h.el.addEventListener("contextmenu", e => {
+    e.preventDefault();
+    const r = h.el.getBoundingClientRect();
+    const q = pointAt({point: {x: e.clientX - r.left, y: e.clientY - r.top}});
+    if (!q) return;
+    if (DRAW.mode === "trend" && DRAW.first && DRAW.active === h) {
+      if (q[0] === DRAW.first[0]) return;               // same bar twice: wait for a different one
+      const list = DRAW.store.get(ticker) || [];
+      list.push({type: "trend", a: DRAW.first, b: q, at: nowLocal()});
+      DRAW.store.set(ticker, list);
+      DRAW.lastDraw = Date.now();
+      drawCancel();
+      drawingsSave(ticker);
+      return;
+    }
+    drawCancel();
+    DRAW.active = h; DRAW.mode = "trend"; DRAW.first = q; h.el.style.cursor = "crosshair";
+    drawToast("Trendline: right-click the second point (Esc cancels)");
+  });
+
   h.nearest = () => {             // index of the drawing under the cursor (within 8 px), else -1
     if (!h.mouse) return -1;
     const {x, y} = h.mouse, ts = h.chart.timeScale();
