@@ -20,6 +20,6 @@ peClean = (not na(pe) and pe <= maxPE) ? pe : na
 plot(peClean, "P/E", color=color.new(color.blue, 0), linewidth=2)
 
 // Info box, top right, with the current value
-var table info = table.new(position.top_right, 1, 1, bgcolor=color.new(color.gray, 80), border_width=1)
+var table info = table.new(position.top_right, 1, 1, border_width=0)
 if barstate.islast
-    table.cell(info, 0, 0, "P/E now: " + (na(peClean) ? "N/A" : str.tostring(peClean, "#.##")), text_color=color.blue)
+    table.cell(info, 0, 0, "P/E: " + (na(peClean) ? "N/A" : str.tostring(peClean, "#.##")), text_color=color.blue)
