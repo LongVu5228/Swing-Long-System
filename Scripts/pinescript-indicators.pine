@@ -475,14 +475,16 @@ formatMarketCap(val) =>
     txt
 
 
-///////// % From All-Time High - Calculation ////////////
+///////// P/E Ratio - Calculation ////////////
+// P/E = price / trailing-twelve-month diluted EPS (TradingView's own financial data).
+// Uses the chart's live close so premarket/afterhours moves show up immediately.
+// N/A when there is no EPS data (ETFs, indexes, some foreign names); LOSS when TTM EPS <= 0.
 
-var float allTimeHigh = na
-allTimeHigh := na(allTimeHigh) ? dhigh : math.max(allTimeHigh, dhigh)
+ttmEPS = request.financial(syminfo.tickerid, "EARNINGS_PER_SHARE_DILUTED", "TTM", ignore_invalid_symbol = true)
 
-// Uses the chart's live close (not the daily security close) so premarket/afterhours
-// price moves show up immediately instead of waiting for the daily bar to update.
-pctFromATH = not na(allTimeHigh) and allTimeHigh != 0 ? (close - allTimeHigh) / allTimeHigh * 100 : na
+peRatio = not na(ttmEPS) and ttmEPS > 0 ? close / ttmEPS : na
+
+peText = na(ttmEPS) ? "N/A" : ttmEPS <= 0 ? "LOSS" : str.tostring(peRatio, "#.#")
 
 
 ///////// Trading Turnover - Calculation ////////////
@@ -566,6 +568,6 @@ if barstate.islast
 
     table.cell(t, 1, 0, "MCAP: " + formatMarketCap(marketCap), text_color = marketCap < 2e9 ? color.green : color.red, text_size = size.normal)
 
-    table.cell(t, 0, 1, "ATH: " + str.tostring(pctFromATH, "#.##") + " %", text_color = pctFromATH <= -70 or pctFromATH >= 0 ? color.green : color.red, text_size = size.normal)
+    table.cell(t, 0, 1, "P/E: " + peText, text_color = color.gray, text_size = size.normal)
 
     table.cell(t, 1, 1, "TURNOVER: " + str.tostring(turnoverPct, "#.##") + " %", text_color = turnoverPct >= 1 ? color.green : color.red, text_size = size.normal)
