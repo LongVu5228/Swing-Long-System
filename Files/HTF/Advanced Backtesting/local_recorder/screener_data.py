@@ -698,7 +698,7 @@ def drawings_recent(days=30):
 
 
 def settings(new=None):
-    s = {"account": 35000.0, "risk_pct": 0.25}
+    s = {"account": 35000.0, "risk_pct": 0.1}      # 0.1%: user downsized 2026-12-24
     if os.path.exists(SETTINGS):
         with open(SETTINGS, encoding="utf-8") as fh:
             s.update(json.load(fh))

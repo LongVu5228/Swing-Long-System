@@ -559,6 +559,12 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/scr/sheet_status":                  # sent yet for the next trade day? (header badge)
             import sheet_upload
             return self._send(200, SD.clean(sheet_upload.status()))
+        if u.path == "/api/scr/positions":                     # Live positions tab: the sheet's open + closed trades
+            import positions
+            try:
+                return self._send(200, SD.clean(positions.view(q.get("refresh") == "1")))
+            except Exception as exc:                            # missing key / sheet not shared / no network
+                return self._send(500, {"error": f"{type(exc).__name__}: {exc}"})
         if u.path == "/api/scr/sheet_preview":                 # what "Upload to Google Sheet" would write (nothing sent)
             import sheet_upload
             return self._send(200, SD.clean(sheet_upload.build_rows()))

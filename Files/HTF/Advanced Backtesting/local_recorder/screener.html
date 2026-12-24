@@ -57,6 +57,34 @@
   /* header filled with the setup color (armed pattern, else your pattern tag), same palette as the right panel */
   /* ---- Summary view (inside the screener; the right panel stays) */
   body.sum #gridSel, body.sum #tfs, body.sum #resetAll, body.sum .legend, body.sum .toolbar .hint, body.sum .pager { display:none !important; }
+  /* ---- Live positions view (2026-12-24): 2 x 2 cards, chart left + metrics right, closed trades below */
+  body.pos #gridSel, body.pos .toolbar .hint, body.pos .pager { display:none !important; }
+  #grid.posmode { display:block !important; overflow:auto; padding:8px; }
+  .ps-top { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
+  .ps-top .sm-stat b { font-size:16px; }
+  .ps-top .ps-read { color:var(--muted); font-size:12px; margin-left:auto; }
+  .ps-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
+  .ps-card { border:1px solid var(--line); border-radius:6px; display:flex; flex-direction:column; min-width:0; }
+  .ps-card .hd { display:flex; align-items:center; gap:6px; padding:5px 8px; border-bottom:1px solid var(--soft); white-space:nowrap; overflow:hidden; }
+  .ps-card .hd .st { margin-left:auto; font-size:11px; padding:2px 8px; border-radius:10px; font-weight:600; overflow:hidden; text-overflow:ellipsis; }
+  .ps-card .hd .st.initial { background:#fff3e0; color:#e65100; } .ps-card .hd .st.partials { background:#e3f2fd; color:#0d47a1; }
+  .ps-card .hd .st.core { background:#e8f5e9; color:#1b5e20; }
+  .ps-body { flex:1; display:flex; min-height:0; }
+  .ps-chart { flex:1 1 auto; min-width:0; position:relative; }
+  .ps-met { flex:0 0 250px; border-left:1px solid var(--soft); padding:6px 8px; overflow-y:auto; font-size:12px; }
+  .ps-met table { width:100%; border-collapse:collapse; }
+  .ps-met td { padding:2px 0; vertical-align:top; } .ps-met td:first-child { color:var(--muted); padding-right:6px; white-space:nowrap; }
+  .ps-met td:last-child { text-align:right; font-variant-numeric:tabular-nums; }
+  .ps-met h4 { margin:8px 0 3px; font-size:11px; text-transform:uppercase; color:var(--muted); letter-spacing:.03em; }
+  .ps-met .lad td { padding:1px 0; } .ps-met .lad tr.done td { color:#9e9e9e; text-decoration:line-through; }
+  .ps-met .lad tr.next td { font-weight:700; color:#0d47a1; }
+  #grid.posmode .pos { color:#089981; } #grid.posmode .neg { color:#f23645; } #grid.posmode .warn { color:#e65100; font-weight:700; }
+  .ps-met .prob { background:#fdecee; color:#b71c1c; border-radius:4px; padding:4px 6px; margin-bottom:6px; }
+  .ps-closed { margin-top:12px; border:1px solid var(--line); border-radius:6px; }
+  .ps-closed h3 { margin:0; padding:7px 10px; font-size:13px; border-bottom:1px solid var(--line); }
+  .ps-closed table { width:100%; border-collapse:collapse; font-size:12px; }
+  .ps-closed th, .ps-closed td { padding:4px 10px; text-align:right; border-bottom:1px solid var(--soft); white-space:nowrap; }
+  .ps-closed th:nth-child(-n+3), .ps-closed td:nth-child(-n+3) { text-align:left; }
   #grid.summode { display:flex !important; flex-direction:column; overflow:hidden; padding:0; gap:0; }
   .sm-top { padding:8px 12px 0; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   .sm-stat { border:1px solid var(--line); border-radius:8px; padding:5px 11px; min-width:100px; }
@@ -309,7 +337,7 @@ const SPECIAL = new Set(["armed", "drawn"]);     // not tied to Today / Graduate
 
 // view: today = on the list today | grads = on that list in the past ~3 months, not today | backlog = last on it more
 // than ~3 months ago (back to 2005, delisted names dropped). Once a ticker hits a scan it never leaves the screener.
-const VIEWS = [["both", "Today + Grads"], ["today", "Today"], ["grads", "Graduates (3M)"], ["backlog", "Backlog"], ["summary", "Summary"]];
+const VIEWS = [["both", "Today + Grads"], ["today", "Today"], ["grads", "Graduates (3M)"], ["backlog", "Backlog"], ["summary", "Summary"], ["positions", "Live positions"]];
 const LISTVIEWS = ["today", "grads", "backlog"];      // the three real list sets (whereIs / "not here" jumps)
 const S = {dates: [], date: null, data: null, armed: null, tab: "1m_small", tf: "6M", grid: "4x2", page: 0, charts: [],
            cache: new Map(), view: "today", backlog: null, minis: [], panelSig: "", recent: [],
@@ -336,7 +364,7 @@ async function init() {
   if (!VIEWS.some(v => v[0] === S.view)) S.view = "both";
   $("gridSel").value = S.grid;
   $("tfs").innerHTML = Object.keys(TF).filter(t => !TF[t].panelOnly).map(t => `<button data-tf="${t}">${t}</button>`).join(" ");
-  $("tfs").onclick = e => { const t = e.target.dataset.tf; if (t) { S.tf = t; keep("tf", t); markTF(); S.charts.forEach(c => c.h && c.h.setTF(t)); } };
+  $("tfs").onclick = e => { const t = e.target.dataset.tf; if (t) { S.tf = t; keep("tf", t); markTF(); S.charts.forEach(c => c.h && c.h.setTF(t)); (S.posCharts || []).forEach(h => h.setTF(t)); } };
   markTF();
   // fresh start every open: no tag filter (the filter is kept only while the page stays open)
   S.filter = new Set(); S.exclude = new Set(); S.filterAll = false;
@@ -355,7 +383,7 @@ async function init() {
   $("prevDay").onclick = () => step(-1); $("nextDay").onclick = () => step(1);
   $("latest").onclick = () => setDate(S.dates[S.dates.length - 1]);
   $("gridSel").onchange = () => { S.grid = $("gridSel").value; keep("grid", S.grid); S.page = 0; render(); };
-  $("resetAll").onclick = () => { S.charts.forEach(c => c.h && c.h.reset()); };
+  $("resetAll").onclick = () => { S.charts.forEach(c => c.h && c.h.reset()); (S.posCharts || []).forEach(h => h.reset()); };
   $("resetMini").onclick = e => { e.preventDefault(); e.stopPropagation(); S.minis.forEach(h => h.reset()); };
   S.sort = load("sort", "default"); if (!GRID_SORTS.some(x => x[0] === S.sort)) S.sort = "default";
   S.psort = load("psort", "near"); if (!PANEL_SORTS.some(x => x[0] === S.psort)) S.psort = "near";
@@ -787,7 +815,8 @@ function renderTabs() {
   const tips = {today: "On the list today", grads: "On that list in the past ~3 months, on no list today",
                 backlog: "Last on that list more than ~3 months ago (delisted names dropped)",
                 both: "Today and Graduates together (a chip on each card says which)",
-                summary: "Per-day summary: who came onto Today, who graduated, who aged into the backlog, R1 touches"};
+                summary: "Per-day summary: who came onto Today, who graduated, who aged into the backlog, R1 touches",
+                positions: "Your open HTF positions and closed trades, read from the Google Sheet (Current Positions + History tabs)"};
   const seg = `<span class="seg">${VIEWS.map(([v, lab]) =>
       `<button data-v="${v}" class="${S.view === v ? "on" : ""}" title="${tips[v]}">${lab}</button>`).join("")}</span>` +
     '<span class="sep"></span>';
@@ -797,7 +826,7 @@ function renderTabs() {
   // the 9 list tabs fold behind one toggle (remembered); folded, the toggle names the list you're on
   const tog = `<button class="lt${cur && !S.listsOpen ? " cur" : ""}" data-lt="1" title="${S.listsOpen ? "Hide" : "Show"} the 1M / 3M / 6M lists">` +
     (S.listsOpen ? "◂ Lists" : `Lists ▸${cur ? " " + cur.label + `<span class="n">${S.data && (S.view !== "backlog" || S.backlog) ? n(cur.key) : ""}</span>` : ""}`) + `</button>`;
-  $("tabs").innerHTML = seg + (S.view === "summary" ? "" :          // summary has no list tabs
+  $("tabs").innerHTML = seg + (S.view === "summary" || S.view === "positions" ? "" :          // summary / positions: no list tabs
     tabBtn(TABS[0]) + '<span class="sep"></span>' + tog + (S.listsOpen ? lists.map(tabBtn).join("") : ""));
   $("tabs").onclick = async e => {
     const b = e.target.closest("button"); if (!b) return;
@@ -914,6 +943,83 @@ document.addEventListener("click", e => {
     ex.textContent = open ? "Charts ▾" : "Charts ▸";
   }
 });
+// ---------------- Live positions view (2026-12-24): the HTF sheet's Current Positions + History tabs (positions.py)
+async function renderPositions(refresh = false) {
+  const g = $("grid");
+  $("pgInfo").textContent = "";
+  if (!S.pos || refresh) {
+    g.innerHTML = `<div class="empty" style="padding:20px">Reading the Google Sheet …</div>`;
+    try { S.pos = await getJSON("/api/scr/positions" + (refresh ? "?refresh=1" : "")); }
+    catch (e) { g.innerHTML = `<div class="empty" style="padding:20px">Could not read the sheet: ${e.message}</div>`; return; }
+    if (S.view !== "positions") return;
+  }
+  (S.posCharts || []).forEach(h => { h.detach && h.detach(); h.chart.remove(); }); S.posCharts = [];
+  const d = S.pos, T = d.totals, P = d.positions;
+  const sg = v => v == null ? "" : v >= 0 ? "pos" : "neg";
+  const usd = v => v == null ? "–" : (v < 0 ? "−$" : "$") + Math.abs(Math.round(v)).toLocaleString();
+  const R = v => v == null ? "–" : (v >= 0 ? "+" : "") + v.toFixed(2) + "R";
+  const acct = d.account || 0;
+  const stat = (v, lab, tip = "") => `<div class="sm-stat" title="${tip}"><b>${v}</b><span>${lab}</span></div>`;
+  let html = `<div class="ps-top">` +
+    stat(T.n, "Open positions") +
+    stat(usd(T.value), "Position value", acct ? `${(T.value / acct * 100).toFixed(1)}% of the $${acct.toLocaleString()} account` : "") +
+    stat(usd(T.risk_usd), "Starting risk", "Sum of R Risk Amount (entry − first stop) on the sheet") +
+    stat(usd(T.open_risk), "Open risk to stops", "Shares left × (last close − current stop): what you'd give back if every stop hit") +
+    stat(`<span class="${sg(T.pl_usd)}">${usd(T.pl_usd)}</span>`, "Open P/L", "Unrealized + partials taken (partials est. at their levels)") +
+    (T.earn_warn ? stat(`<span class="warn">${T.earn_warn}</span>`, "Earnings ≤ 10 days") : "") +
+    stat(T.closed_n ? `${R(T.closed_R)} <small>${T.closed_wins}/${T.closed_n} won</small>` : "–", "Closed trades") +
+    `<span class="ps-read">sheet read ${d.read_at} · prices = close ${d.asof} <button id="psRefresh" class="mini-btn" title="Read the sheet again">↻ Refresh</button></span></div>`;
+  if (!P.length) html += `<div class="empty" style="padding:20px">No open positions on the sheet's Current Positions tab.</div>`;
+  else html += `<div class="ps-grid">` + P.map((p, i) => {
+    const lad = (p.levels || []).map(x => `<tr class="${x.done ? "done" : p.next_level && x.pct === p.next_level.pct ? "next" : ""}">` +
+      `<td>+${(x.pct * 100).toFixed(x.pct * 1000 % 10 ? 1 : 0)}%</td><td>${fmt.px(x.price)}</td><td>${x.shares} sh</td><td>${x.done ? "sold" : p.next_level && x.pct === p.next_level.pct ? "next" : ""}</td></tr>`).join("");
+    const en = p.earnings_next ? `${p.earnings_next}${p.earnings_est ? " (est.)" : ""} · ${p.earnings_sessions} d` : "unknown";
+    const url = `/chart?t=${encodeURIComponent(p.ticker)}&asof=${d.asof}&mode=live`;
+    return `<div class="ps-card"><div class="hd"><a class="tk" href="${url}" target="_blank" rel="noopener">${p.ticker}</a>` +
+      `<span class="chip">${CHIP_PAT(p.pattern || "") || "?"}</span>${p.try && p.try !== "1" ? `<span class="chip">try ${p.try}</span>` : ""}` +
+      `<span class="st ${p.phase || ""}" title="${p.status || ""}">${p.status || ""}</span></div>` +
+      `<div class="ps-body"><div class="ps-chart" data-i="${i}"><div class="msg">…</div></div><div class="ps-met">` +
+      (p.problems && p.problems.length ? `<div class="prob">⚠ ${p.problems.join("<br>⚠ ")}</div>` : "") + `<table>` +
+      `<tr><td>Shares</td><td><b>${p.shares ?? "–"}</b> / ${p.shares0 ?? "–"} orig</td></tr>` +
+      `<tr><td>Avg entry</td><td>${fmt.px(p.entry)} · ${p.entry_date || "–"}</td></tr>` +
+      `<tr><td>Last close</td><td>${fmt.px(p.last)} <span class="${sg(p.unreal_pct)}">${fmt.pct(p.unreal_pct)}</span></td></tr>` +
+      `<tr><td>Open P/L</td><td class="${sg(p.pl_usd)}"><b>${usd(p.pl_usd)} · ${R(p.pl_R)}</b></td></tr>` +
+      (p.realized_est ? `<tr><td>From partials</td><td>${usd(p.realized_est)} (est.)</td></tr>` : "") +
+      `<tr><td>Risk (1R)</td><td>${usd(p.risk_usd)}</td></tr>` +
+      `<tr><td>Stop</td><td>${fmt.px(p.stop)} ${p.stop_status ? "· " + p.stop_status : ""}<br><span class="muted">${fmt.pct(p.dist_stop)} away</span></td></tr>` +
+      `<tr><td>20d SMA</td><td>${fmt.px(p.sma20)} <span class="muted">${fmt.pct(p.dist_sma20)} away</span></td></tr>` +
+      `<tr><td>Core left</td><td>${p.core_left ?? "–"} sh${p.partial_shares_left ? ` · ${p.partial_shares_left} for partials` : ""}</td></tr>` +
+      `<tr><td>Value</td><td>${usd(p.value)}${p.pct_account != null ? ` · ${(p.pct_account * 100).toFixed(1)}% acct` : ""}</td></tr>` +
+      `<tr><td>Days on</td><td>${p.days_on ?? "–"}</td></tr>` +
+      `<tr><td>Earnings</td><td class="${p.earnings_warn ? "warn" : ""}">${en}</td></tr></table>` +
+      `<h4>Partials (10% each)</h4><table class="lad">${lad}</table>` +
+      `</div></div></div>`;
+  }).join("") + `</div>`;
+  const C = d.closed || [];
+  html += `<div class="ps-closed"><h3>Closed trades (${C.length})</h3>` + (C.length ? `<table><tr><th>Exit</th><th>Ticker</th><th>Reason</th><th>Entry</th><th>Entry date</th><th>Days</th><th>P&amp;L</th><th>R</th></tr>` +
+    C.map(c => `<tr><td>${c.exit_date}</td><td><b>${c.ticker}</b>${c.try && c.try !== "1" ? " (try " + c.try + ")" : ""}</td><td>${c.reason || ""}</td><td>${fmt.px(c.entry)}</td><td>${c.entry_date}</td>` +
+      `<td>${c.days ?? ""}</td><td class="${sg(c.pl_usd)}">${usd(c.pl_usd)}</td><td class="${sg(c.R)}">${R(c.R)}</td></tr>`).join("") + `</table>`
+    : `<div class="empty" style="padding:10px">None yet: a trade shows here once the History tab has its Exit Date.</div>`) + `</div>`;
+  g.innerHTML = html;
+  $("psRefresh").onclick = () => renderPositions(true);
+  const top = g.querySelector(".ps-top"), cardH = Math.max(300, Math.floor((g.clientHeight - (top ? top.offsetHeight : 0) - 32) / 2));
+  g.querySelectorAll(".ps-card").forEach(c => c.style.height = cardH + "px");
+  for (const box of g.querySelectorAll(".ps-chart")) {
+    const p = P[+box.dataset.i];
+    getJSON(`/api/scr/bars?t=${encodeURIComponent(p.ticker)}&asof=${d.asof}`).then(async b => {
+      await drawingsLoad([p.ticker]);
+      if (S.view !== "positions" || !box.isConnected) return;
+      box.innerHTML = "";
+      const h = buildChart(box, b, S.tf, {small: true});
+      attachDrawings(h, p.ticker);
+      if (p.entry) h.addR1(p.entry, "entry", "#2962ff", 0);
+      if (p.stop) h.addR1(p.stop, "stop", "#f23645", 0);
+      (p.levels || []).filter(x => !x.done).forEach(x => h.addR1(x.price, "+" + (x.pct * 100).toFixed(x.pct * 1000 % 10 ? 1 : 0) + "%", "#089981", 2));
+      if (p.entry_date && h.bars.some(x => x[0] === p.entry_date)) h.candles.setMarkers([{time: p.entry_date, position: "belowBar", color: "#2962ff", shape: "arrowUp", text: "in"}]);
+      S.posCharts.push(h);
+    }).catch(() => { box.innerHTML = `<div class="msg">no bars for ${p.ticker}</div>`; });
+  }
+}
 function perPage() { const [c, r] = S.grid.split("x").map(Number); return c * r; }
 
 // One scrolling grid (no pages): the grid size sets how many rows fit on one screen. Charts are built only when a card
@@ -934,7 +1040,11 @@ function render() {
   S.charts.forEach(unloadChart); S.charts = [];
   document.body.classList.toggle("sum", S.view === "summary");
   $("grid").classList.toggle("summode", S.view === "summary");
+  document.body.classList.toggle("pos", S.view === "positions");
+  $("grid").classList.toggle("posmode", S.view === "positions");
+  (S.posCharts || []).forEach(h => { h.detach && h.detach(); h.chart.remove(); }); S.posCharts = [];
   if (S.view === "summary") return renderSummary();
+  if (S.view === "positions") return renderPositions();
   (S.sumCharts || []).forEach(h => h.chart.remove()); S.sumCharts = [];
   const [cols, rows] = S.grid.split("x").map(Number);
   const g = $("grid"), scroll = scrollMode();
