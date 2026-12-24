@@ -515,7 +515,53 @@ def spy_status(asof):
 _EARN = None
 
 
+AV_FILE = os.path.join(DATA, "earnings_alphavantage.csv")
+_AV = {"day": None, "by": {}}
+
+
+def _av_calendar():
+    """Upcoming reports for every US stock, next 3 months, from Alpha Vantage's EARNINGS_CALENDAR (2026-12-24).
+    One request per day at most (free key: 25 a day), saved to AV_FILE; if a download fails (no key, limit, network)
+    the last saved copy is used. Key: ALPHAVANTAGE_API_KEY in the repo-root .env, never printed or logged."""
+    today = date.today().isoformat()
+    if _AV["day"] == today:
+        return _AV["by"]
+    _AV["day"] = today
+    fresh = os.path.exists(AV_FILE) and datetime.fromtimestamp(os.path.getmtime(AV_FILE)).date().isoformat() == today
+    if not fresh:
+        try:
+            import requests
+            from dotenv import dotenv_values
+            key = dotenv_values(os.path.join(os.path.dirname(HTF), "..", ".env")).get("ALPHAVANTAGE_API_KEY") \
+                or os.environ.get("ALPHAVANTAGE_API_KEY")
+            if key:
+                r = requests.get("https://www.alphavantage.co/query", timeout=60,
+                                 params={"function": "EARNINGS_CALENDAR", "horizon": "3month", "apikey": key})
+                txt = r.text
+                if r.status_code == 200 and txt.startswith("symbol,") and txt.count("\n") > 100:
+                    tmp = AV_FILE + ".tmp"
+                    with open(tmp, "w", encoding="utf-8", newline="") as fh:
+                        fh.write(txt)
+                    os.replace(tmp, AV_FILE)
+                else:
+                    print(f"[earnings] Alpha Vantage gave no calendar today (HTTP {r.status_code}): keeping the last copy", flush=True)
+        except Exception as exc:  # noqa: BLE001 -- the screener must still load without it
+            print(f"[earnings] Alpha Vantage download failed ({type(exc).__name__}): keeping the last copy", flush=True)
+    by = {}
+    if os.path.exists(AV_FILE):
+        try:
+            c = pd.read_csv(AV_FILE, usecols=["symbol", "reportDate"], dtype=str)
+            for t, d in zip(c.symbol.tolist(), c.reportDate.tolist()):
+                if isinstance(t, str) and isinstance(d, str):
+                    by.setdefault(t.replace("-", "."), set()).add(d[:10])
+        except Exception:  # noqa: BLE001
+            pass
+    _AV["by"] = by
+    return by
+
+
 def earnings(sym):
+    """Report dates for a ticker: the Benzinga history file (past, up to its last pull) + Alpha Vantage's upcoming dates."""
     global _EARN
     if _EARN is None:
         e = pd.read_parquet(os.path.join(DATA, "earnings_benzinga.parquet"), columns=["ticker", "date"])
@@ -525,7 +571,13 @@ def earnings(sym):
             if isinstance(t, str) and isinstance(d, str):
                 by.setdefault(t, set()).add(d)
         _EARN = {t: sorted(v) for t, v in by.items()}
-    return _EARN.get(re.split(r"[.^]", sym)[0], [])
+    base = re.split(r"[.^]", sym)[0]
+    av = _av_calendar().get(sym) or _av_calendar().get(base)
+    have = _EARN.get(base, [])
+    if not av:
+        return have
+    today = date.today().isoformat()                  # an upcoming date from Alpha Vantage beats an old projected one
+    return sorted({d for d in have if d <= today} | av)
 
 
 def _ymd(x):
