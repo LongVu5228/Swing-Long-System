@@ -707,6 +707,13 @@ def tags_get():
     return d
 
 
+def tag_touched_ut(ticker):
+    """A flag that touched R1 gets UT (any DT removed); its pattern tag and the rest stay."""
+    cur = tags_get()["tickers"].get(ticker, [])
+    if "UT" not in cur:
+        tags_set(ticker, [t for t in cur if t != "DT"] + ["UT"])
+
+
 def tags_set(ticker=None, tags=None, vocab=None):
     """Set one ticker's tags (and/or the tag vocabulary). Tags are short words: letters, digits, - and _ (max 12)."""
     ok = lambda t: isinstance(t, str) and re.match(r"^[A-Za-z0-9_/\-]{1,12}$", t)     # "/" allowed: N/A
@@ -922,10 +929,17 @@ def armed_view(mode, asof):
                 if x["id"] in newly and x.get("status") == "armed":
                     x.update(status="touched", touched_on=newly[x["id"]], updated=datetime.now().isoformat(timespec="seconds"))
             _save(mode, items)
+        for t in {x["ticker"] for x in items if x["id"] in newly}:
+            tag_touched_ut(t)                           # 2026-12-28: a touch broke out up, so it keeps a UT tag
     active.sort(key=lambda x: x["armed_on"])
     hist.sort(key=lambda x: x.get("crossed_on") or "", reverse=True)
+    touches = {}                                        # latest R1 touch per ticker (any age): grid info + chart arrow
+    for x in _load(mode):
+        if x.get("status") == "touched" and x.get("touched_on") and x["touched_on"] <= asof:
+            if x["touched_on"] > touches.get(x["ticker"], ["", 0])[0]:
+                touches[x["ticker"]] = [x["touched_on"], x.get("r1")]
     return {"active": active, "touched": touched, "watch": watch, "history": hist, "events": events,
-            "spy_ok": spy_gate(asof), "settings": s, "asof": asof, "mode": mode}
+            "spy_ok": spy_gate(asof), "settings": s, "asof": asof, "mode": mode, "touches": touches}
 
 
 class Ready(list):

@@ -1102,6 +1102,7 @@ function header(it) {
   const nums = (x, extra = "") => `<span class="nums"><span class="r1slot" data-t="${it.ticker}"></span>` +
     `<span class="info" data-t="${it.ticker}">ⓘ<span class="infodata">` +
     `<div class="irow"><b>Lists</b><span class="lists" data-t="${it.ticker}"></span></div>` +
+    `<div class="irow touchrow" data-t="${it.ticker}" style="display:none"><b>Touched</b><span class="num"></span></div>` +
     (x.mktcap != null ? `<div class="irow"><b>Mkt cap</b><span class="num cap">${fmt.cap(x.mktcap)}</span></div>` : "") +
     (x.adr != null ? `<div class="irow"><b>ADR</b><span class="num adr">${(x.adr < 1 ? x.adr * 100 : x.adr).toFixed(1)}%</span></div>` : "") +
     extra + `</span></span>` + tagBtn + `</span>`;
@@ -1146,6 +1147,17 @@ function drawArmed(slot) {
   if (!slot.h) return;
   slot.h.clearR1();
   for (const a of armedFor(slot.ticker)) slot.h.addR1(a.r1, a.status === "watch" ? "watch" : "R1", a.status === "watch" ? "#ff9800" : COL.r1);
+  if (S.charts.includes(slot)) touchMark(slot.h, slot.ticker);   // grid only: the summary chart has its own day arrow
+}
+// 2026-12-28: a small blue arrow under the bar where the ticker last touched its R1 (so you know when re-arming)
+function touchOf(t) { return S.armed && S.armed.touches ? S.armed.touches[t] : null; }
+function touchMark(h, t) {
+  if (!h._touchHook) { h._touchHook = () => touchMark(h, t); h.after.push(h._touchHook); }
+  const tc = touchOf(t);
+  if (!tc) { h.candles.setMarkers([]); return; }
+  const bar = h.bars.filter(b => b[0] <= tc[0]).pop();          // weekly charts: the week holding that day
+  h.candles.setMarkers(bar ? [{time: bar[0], position: "belowBar", color: "#2962ff", shape: "arrowUp", size: 0.6,
+                               text: "R1 " + tc[0].slice(5)}] : []);
 }
 function decorate() {
   const badges = S.data ? S.data.badges : {};
@@ -1160,6 +1172,12 @@ function decorate() {
     const slot = el.closest(".card") && el.closest(".card").querySelector(".r1slot");
     if (slot) slot.innerHTML = h ? `<span class="chip r1hit" title="Touched R1 ${fmt.px(h.r1)} on ${h.crossed_on} (auto-disarmed)">R1</span>` : "";
   });
+  document.querySelectorAll(".touchrow").forEach(el => {   // ⓘ: last R1 touch (date + R1)
+    const tc = touchOf(el.dataset.t);
+    el.style.display = tc ? "" : "none";
+    if (tc) el.querySelector(".num").textContent = `${tc[0]}${tc[1] != null ? " @ " + fmt.px(tc[1]) : ""}`;
+  });
+  S.charts.forEach(c => c.h && touchMark(c.h, c.ticker));
   document.querySelectorAll(".badges").forEach(el => {     // left side, right after the ticker: ARMED / WATCH, then your tags
     const t = el.dataset.t, a = armedFor(t);
     const hd = el.closest(".card .hd");
