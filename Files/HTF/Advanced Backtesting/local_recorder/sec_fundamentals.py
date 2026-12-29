@@ -35,7 +35,9 @@ import gzip
 import json
 import os
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 
 import requests
@@ -95,13 +97,15 @@ class Sec:
         self.s.headers.update({"User-Agent": ua, "Accept-Encoding": "gzip, deflate"})
         self.last = 0.0
         self.n = 0
+        self.lock = threading.Lock()
 
     def get(self, url):
         for k in range(5):
-            wait = 0.125 - (time.time() - self.last)
-            if wait > 0:
-                time.sleep(wait)
-            self.last = time.time()
+            with self.lock:                   # one request start every 0.125 s across all threads (= 8/s; SEC max 10/s)
+                wait = self.last + 0.125 - time.time()
+                if wait > 0:
+                    time.sleep(wait)
+                self.last = time.time()
             try:
                 r = self.s.get(url, timeout=60)
             except requests.RequestException:
@@ -469,10 +473,16 @@ def _run(a, verbose):
     pulled = 0
     t0 = time.time()
     todo = [t for t in tickers if t in cmap]
-    for i, t in enumerate(todo, 1):
-        cik = cmap[t]
+    SD.earnings("SPY")                        # load the earnings table once, before the threads share it
+    by_cik = {}
+    for t in todo:                            # one pull per company (GOOG / GOOGL share a CIK)
+        by_cik.setdefault(cmap[t], t)
+
+    def work(cik, t):
+        """Download one company (6 at a time; the shared limiter keeps the total under the SEC's rate)."""
         key = str(cik)
-        st = state.get(key, {})
+        st = dict(state.get(key, {}))
+        got = False
         try:
             earn = SD.earnings(t)
         except Exception:
@@ -487,17 +497,24 @@ def _run(a, verbose):
                 st["last_filed"] = max(filed) if filed else None
             st["fetched"] = today.isoformat()
             st["has_facts"] = j is not None
-            pulled += 1
+            got = True
         sp = os.path.join(SUBS, f"{cik}.json")
         if not os.path.exists(sp) or (time.time() - os.path.getmtime(sp)) > SUBS_DAYS * 86400:
             s = sec.get(f"https://data.sec.gov/submissions/CIK{cik:010d}.json") or {}
             _save(sp, {"name": s.get("name"), "sic": s.get("sic"), "sicDescription": s.get("sicDescription"),
                        "fiscalYearEnd": s.get("fiscalYearEnd")})
-        state[key] = st
-        if i % 100 == 0:
-            _save(STATE, state)
-            if verbose:
-                print(f"  {i}/{len(todo)}  pulled {pulled}  {sec.n} requests  {time.time() - t0:.0f}s", flush=True)
+        return key, st, got
+
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        futs = [ex.submit(work, cik, t) for cik, t in by_cik.items()]
+        for i, fu in enumerate(futs, 1):
+            key, st, got = fu.result()
+            state[key] = st
+            pulled += got
+            if i % 100 == 0:
+                _save(STATE, state)
+                if verbose:
+                    print(f"  {i}/{len(futs)}  pulled {pulled}  {sec.n} requests  {time.time() - t0:.0f}s", flush=True)
     _save(STATE, state)
 
     closes = last_closes()
