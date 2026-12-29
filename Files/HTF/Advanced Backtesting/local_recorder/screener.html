@@ -63,6 +63,8 @@
   .ps-top { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
   .ps-top .sm-stat b { font-size:16px; }
   .ps-top .ps-read { color:var(--muted); font-size:12px; margin-left:auto; }
+  .ps-pager { display:flex; align-items:center; gap:6px; margin-left:10px; color:var(--muted); white-space:nowrap; }
+  .ps-pager button { font-size:15px; padding:2px 10px; cursor:pointer; } .ps-pager button:disabled { opacity:.35; cursor:default; }
   .ps-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
   .ps-card { border:1px solid var(--line); border-radius:6px; display:flex; flex-direction:column; min-width:0; }
   .ps-card .hd { display:flex; align-items:center; gap:6px; padding:5px 8px; border-bottom:1px solid var(--soft); white-space:nowrap; overflow:hidden; }
@@ -960,6 +962,12 @@ async function renderPositions(refresh = false) {
   }
   (S.posCharts || []).forEach(h => { h.detach && h.detach(); h.chart.remove(); }); S.posCharts = [];
   const d = S.pos, T = d.totals, P = d.positions;
+  // 2026-12-29: 4 cards a page (2 x 2), ‹ › at the top right instead of scrolling
+  const PP = 4, pages = Math.max(1, Math.ceil(P.length / PP));
+  S.posPage = Math.min(Math.max(0, S.posPage || 0), pages - 1);
+  const p0 = S.posPage * PP, onPage = P.slice(p0, p0 + PP);
+  const pager = P.length > PP ? `<span class="ps-pager"><button id="psPrev" ${S.posPage ? "" : "disabled"}>‹</button>` +
+    `<span>${p0 + 1}–${p0 + onPage.length} of ${P.length}</span><button id="psNext" ${S.posPage < pages - 1 ? "" : "disabled"}>›</button></span>` : "";
   const sg = v => v == null ? "" : v >= 0 ? "pos" : "neg";
   const usd = v => v == null ? "–" : (v < 0 ? "−$" : "$") + Math.abs(Math.round(v)).toLocaleString();
   const R = v => v == null ? "–" : (v >= 0 ? "+" : "") + v.toFixed(2) + "R";
@@ -973,9 +981,9 @@ async function renderPositions(refresh = false) {
     stat(`<span class="${sg(T.pl_usd)}">${usd(T.pl_usd)}</span>`, "Open P/L", "Unrealized + partials taken (partials est. at their levels)") +
     (T.earn_warn ? stat(`<span class="warn">${T.earn_warn}</span>`, "Earnings ≤ 10 days") : "") +
     stat(T.closed_n ? `${R(T.closed_R)} <small>${T.closed_wins}/${T.closed_n} won</small>` : "–", "Closed trades") +
-    `<span class="ps-read">sheet read ${d.read_at} · prices = close ${d.asof} <button id="psRefresh" class="mini-btn" title="Read the sheet again">↻ Refresh</button></span></div>`;
+    `<span class="ps-read">sheet read ${d.read_at} · prices = close ${d.asof} <button id="psRefresh" class="mini-btn" title="Read the sheet again">↻ Refresh</button></span>${pager}</div>`;
   if (!P.length) html += `<div class="empty" style="padding:20px">No open positions on the sheet's Current Positions tab.</div>`;
-  else html += `<div class="ps-grid">` + P.map((p, i) => {
+  else html += `<div class="ps-grid">` + onPage.map((p, j) => { const i = p0 + j;
     const lad = (p.levels || []).map(x => `<tr class="${x.done ? "done" : p.next_level && x.pct === p.next_level.pct ? "next" : ""}">` +
       `<td>+${(x.pct * 100).toFixed(x.pct * 1000 % 10 ? 1 : 0)}%</td><td>${fmt.px(x.price)}</td><td>${x.shares} sh</td><td>${x.done ? "sold" : p.next_level && x.pct === p.next_level.pct ? "next" : ""}</td></tr>`).join("");
     const en = p.earnings_next ? `${p.earnings_next}${p.earnings_est ? " (est.)" : ""} · ${p.earnings_sessions} d` : "unknown";
@@ -1007,6 +1015,7 @@ async function renderPositions(refresh = false) {
     : `<div class="empty" style="padding:10px">None yet: a trade shows here once the History tab has its Exit Date.</div>`) + `</div>`;
   g.innerHTML = html;
   $("psRefresh").onclick = () => renderPositions(true);
+  if ($("psPrev")) { $("psPrev").onclick = () => { S.posPage--; renderPositions(); }; $("psNext").onclick = () => { S.posPage++; renderPositions(); }; }
   const top = g.querySelector(".ps-top"), cardH = Math.max(300, Math.floor((g.clientHeight - (top ? top.offsetHeight : 0) - 32) / 2));
   g.querySelectorAll(".ps-card").forEach(c => c.style.height = cardH + "px");
   for (const box of g.querySelectorAll(".ps-chart")) {
