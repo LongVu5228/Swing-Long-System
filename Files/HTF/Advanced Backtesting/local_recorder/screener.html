@@ -594,6 +594,7 @@ function hasF(t, f) {          // does ticker t match one filter entry? Armed / 
   if (f === "Armed") return armed;
   if (f === "Unarmed") return !armed;
   if (f === "Untagged") return !tagsOf(t).length;
+  if (f === "No UT/DT") { const g = tagsOf(t); return g.length > 0 && !g.includes("UT") && !g.includes("DT"); }   // tagged, but neither UT nor DT
   return tagsOf(t).includes(f);
 }
 function filterOn() { return !!(S.filter.size || (S.exclude && S.exclude.size)); }
@@ -642,8 +643,9 @@ function sortBy(rows, list, key) {
   if (!f) return rows;
   return rows.map((r, i) => [f(r), i, r]).sort((x, y) => x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : x[1] - y[1]).map(x => x[2]);
 }
-const QUICK_F = ["Untagged", "Armed", "Unarmed UT", "Unarmed DT"];
-const COMBO_F = { "Untagged": ["Untagged"], "Armed": ["Armed"], "Unarmed UT": ["Unarmed", "UT"], "Unarmed DT": ["Unarmed", "DT"] };
+const QUICK_F = ["Untagged", "Armed", "Unarmed UT", "Unarmed DT", "Unarmed, no UT/DT"];
+const COMBO_F = { "Untagged": ["Untagged"], "Armed": ["Armed"], "Unarmed UT": ["Unarmed", "UT"], "Unarmed DT": ["Unarmed", "DT"],
+                  "Unarmed, no UT/DT": ["Unarmed", "No UT/DT"] };   // 2026-12-29: has some tag (PF, N/A...) but no UT/DT
 // quick buttons are one-click views on the SAME filter as the Tags dropdown: a click REPLACES the filter with that
 // button's set ("must have all"); clicking the lit button again clears it. Lit = the filter is exactly that set.
 function quickOn(t) { const c = COMBO_F[t]; return S.filter.size === c.length && c.every(x => S.filter.has(x)); }
@@ -668,9 +670,9 @@ function openFilterMenu(keepSig) {
   if (!keepSig) S.filterOpenSig = filterSig();
   const box = (t, k, set) => `<label><input type="checkbox" data-${k}="${t}" ${set.has(t) ? "checked" : ""}>` +
                              `<span class="tag ${t.replace("/", "")}">${t}</span></label>`;
-  const vocab = S.tags.vocab.filter(t => !["Armed", "Unarmed", "Untagged"].includes(t));
+  const vocab = S.tags.vocab.filter(t => !["Armed", "Unarmed", "Untagged", "No UT/DT"].includes(t));
   const col = (k, set) => `<div class="grp">Status</div>` + box("Armed", k, set) + box("Unarmed", k, set) +
-    `<div class="grp">Tags</div>` + vocab.map(t => box(t, k, set)).join("") + box("Untagged", k, set);
+    `<div class="grp">Tags</div>` + vocab.map(t => box(t, k, set)).join("") + box("Untagged", k, set) + box("No UT/DT", k, set);
   $("fMenu").innerHTML = `<div class="cols">` +
     `<div class="col"><div class="hd">Include</div>` + col("f", S.filter) +
     `<label class="all" title="Off: a ticker shows if it has ANY checked tag. On: it must have EVERY checked tag.">` +
@@ -1192,14 +1194,14 @@ function decorate() {
   });
   // Quick-tag buttons next to Backlog: DT-tagged cards get "→ UT" (2026-12-03); with the Untagged filter on, untagged
   // cards get "UT" and "DT" (2026-12-04) -- tagging one drops it out of the Untagged view
-  const untaggedView = S.filter.has("Untagged"), utView = S.filter.has("UT");
+  const untaggedView = S.filter.has("Untagged") || S.filter.has("No UT/DT"), utView = S.filter.has("UT");
   document.querySelectorAll(".utslot").forEach(el => {
     const t = el.dataset.t, tg = tagsOf(t);
     el.innerHTML = tg.includes("DT")
       ? `<button class="mini-btn dt2ut" data-ut="${t}" title="Change the DT tag to UT">→ UT</button>`
       : utView && tg.includes("UT")              // UT filter on: a "→ DT" on UT cards, the mirror of "→ UT" (2026-12-04)
         ? `<button class="mini-btn ut2dt" data-dt="${t}" title="Change the UT tag to DT">→ DT</button>`
-      : untaggedView && !tg.length
+      : untaggedView && !tg.includes("UT")
         ? `<button class="mini-btn qtag" data-qt="${t}" data-tag="UT" title="Tag ${t} UT">UT</button>` +
           `<button class="mini-btn qtag" data-qt="${t}" data-tag="DT" title="Tag ${t} DT">DT</button>` : "";
   });
