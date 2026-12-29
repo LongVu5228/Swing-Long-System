@@ -66,6 +66,9 @@
   .ps-top .ps-read { color:var(--muted); font-size:12px; margin-left:auto; }
   .ps-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
   .ps-card { border:1px solid var(--line); border-radius:6px; display:flex; flex-direction:column; min-width:0; }
+  .ps-card .hd.pat { border-radius:5px 5px 0 0; border-bottom-color:transparent; }
+  .ps-card .hd.pat .tk { color:inherit; font-weight:700; }
+  .ps-card .hd.pat .chip { background:rgba(255,255,255,.3); color:inherit; }
   .ps-card .hd { display:flex; align-items:center; gap:6px; padding:5px 8px; border-bottom:1px solid var(--soft); white-space:nowrap; overflow:hidden; }
   .ps-card .hd .st { margin-left:auto; font-size:11px; padding:2px 8px; border-radius:10px; font-weight:600; overflow:hidden; text-overflow:ellipsis; }
   .ps-card .hd .st.initial { background:#fff3e0; color:#e65100; } .ps-card .hd .st.partials { background:#e3f2fd; color:#0d47a1; }
@@ -1002,7 +1005,9 @@ async function renderPositions(refresh = false) {
       `<td>+${(x.pct * 100).toFixed(x.pct * 1000 % 10 ? 1 : 0)}%</td><td>${fmt.px(x.price)}</td><td>${x.shares} sh</td><td>${x.done ? "sold" : p.next_level && x.pct === p.next_level.pct ? "next" : ""}</td></tr>`).join("");
     const en = p.earnings_next ? `${p.earnings_next}${p.earnings_est ? " (est.)" : ""} · ${p.earnings_sessions} d` : "unknown";
     const url = `/chart?t=${encodeURIComponent(p.ticker)}&asof=${d.asof}&mode=live`;
-    return `<div class="ps-card"><div class="hd"><a class="tk" href="${url}" target="_blank" rel="noopener">${p.ticker}</a>` +
+    // header colored by the setup, like the grid cards (2026-12-29): sheet pattern (name or code), else your pattern tag
+    const pn = SQ_PAT[p.pattern] ? p.pattern : (Object.keys(SQ_PAT).find(n => CHIP_PAT(n) === p.pattern) || patternOf(p.ticker));
+    return `<div class="ps-card"><div class="hd${SQ_PAT[pn] ? " pat" : ""}" style="${SQ_PAT[pn] || ""}"><a class="tk" href="${url}" target="_blank" rel="noopener">${p.ticker}</a>` +
       `<span class="chip">${CHIP_PAT(p.pattern || "") || "?"}</span>${p.try && p.try !== "1" ? `<span class="chip">try ${p.try}</span>` : ""}` +
       `<span class="st ${p.phase || ""}" title="${p.status || ""}">${p.status || ""}</span></div>` +
       `<div class="ps-body"><div class="ps-chart" data-i="${i}"><div class="msg">…</div></div><div class="ps-met">` +
