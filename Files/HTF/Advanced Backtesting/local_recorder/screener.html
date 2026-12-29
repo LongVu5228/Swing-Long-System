@@ -145,6 +145,21 @@
   #infoPop .irow { display:flex; align-items:center; gap:8px; margin:3px 0; }
   #infoPop .irow b { width:56px; color:var(--muted); font-weight:600; font-size:11px; }
   #infoPop .lists { display:inline-flex; gap:3px; }
+  /* 2026-12-29: the big info box -- Setup, then SEC fundamentals; click the ⓘ to pin it */
+  #infoPop { min-width:300px; }
+  #infoPop.pinned { pointer-events:auto; border-color:#2962ff; box-shadow:0 6px 20px rgba(41,98,255,.25); }
+  #infoPop .ihd { display:flex; align-items:baseline; gap:8px; }
+  #infoPop .ihd .nm { font-weight:400; color:var(--muted); overflow:hidden; text-overflow:ellipsis; max-width:220px; }
+  #infoPop .ihd .x { margin-left:auto; cursor:pointer; color:var(--muted); font-weight:400; display:none; }
+  #infoPop.pinned .ihd .x { display:inline; }
+  #infoPop .isec { margin:7px 0 3px; font-size:10px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#2962ff;
+                   border-top:1px solid var(--soft); padding-top:5px; }
+  #infoPop .igrid { display:grid; grid-template-columns:auto auto auto auto; gap:2px 10px; align-items:baseline; }
+  #infoPop .igrid b { color:var(--muted); font-weight:600; font-size:11px; }
+  #infoPop .igrid span { text-align:right; font-variant-numeric:tabular-nums; }
+  #infoPop .pos { color:#089981; } #infoPop .neg { color:#f23645; } #infoPop .na { color:#b2b5be; }
+  #infoPop .ifoot { margin-top:6px; font-size:10.5px; color:var(--muted); white-space:normal; max-width:330px; }
+  #infoPop .pend { color:#e65100; font-weight:600; }
   .card .hd .badges { display:inline-flex; gap:3px; align-items:center; min-width:0; overflow:hidden; flex:0 1 auto; }
   .card .hd .tk, .card .hd .mv, .card .hd .utslot { flex:none; }
   .card .hd .when { flex:1 1 0; min-width:0; white-space:nowrap; }   /* shrinks (ellipsis) so the number boxes stay on line 1 */
@@ -371,6 +386,7 @@ async function init() {
   // fresh start every open: no tag filter (the filter is kept only while the page stays open)
   S.filter = new Set(); S.exclude = new Set(); S.filterAll = false;
   await loadTags();
+  getJSON("/api/scr/fund").then(d => { S.fund = d; }).catch(() => { S.fund = {rows: {}}; });   // info-box fundamentals (SEC)
   const d = await getJSON("/api/scr/dates");
   PATTERNS = d.patterns || []; REDS = d.red || [];
   S.dates = d.dates;
@@ -1118,7 +1134,7 @@ function header(it) {
     `<div class="irow"><b>Lists</b><span class="lists" data-t="${it.ticker}"></span></div>` +
     `<div class="irow touchrow" data-t="${it.ticker}" style="display:none"><b>Touched</b><span class="num"></span></div>` +
     (x.mktcap != null ? `<div class="irow"><b>Mkt cap</b><span class="num cap">${fmt.cap(x.mktcap)}</span></div>` : "") +
-    (x.adr != null ? `<div class="irow"><b>ADR</b><span class="num adr">${(x.adr < 1 ? x.adr * 100 : x.adr).toFixed(1)}%</span></div>` : "") +
+    (x.adr != null ? `<div class="irow adrrow" data-v="${x.adr < 1 ? x.adr * 100 : x.adr}" data-d="${it.last_seen || (x === it ? S.date : "")}"><b>ADR</b><span class="num adr">${(x.adr < 1 ? x.adr * 100 : x.adr).toFixed(1)}%</span></div>` : "") +
     extra + `</span></span>` + tagBtn + `</span>`;
   let meta;
   if (S.tab === "drawn") meta = `<span class="when" title="last drawing ${it.drawn.last_drawn.replace("T", " ")}">drawn ${it.drawn.last_drawn.slice(5, 10)} · ${it.drawn.n} line${it.drawn.n === 1 ? "" : "s"}</span>` +
@@ -1225,16 +1241,83 @@ function decorate() {
 // ⓘ on a grid card: hover shows its lists / market cap / ADR / last-on in a floating box (the header clips overflow)
 (() => {
   const pop = document.createElement("div"); pop.id = "infoPop"; document.body.appendChild(pop);
+  let pinned = null;                       // 2026-12-29: click the ⓘ to pin the box (click it again, ✕, Esc or elsewhere to close)
+  const show = i => {
+    pop.innerHTML = infoBox(i);
+    pop.style.display = "block";
+    const r = i.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+    pop.style.left = Math.max(4, Math.min(window.innerWidth - w - 4, r.right - w)) + "px";
+    let top = r.bottom + 4;
+    if (top + h > window.innerHeight - 4) top = r.top - h - 4 >= 4 ? r.top - h - 4 : Math.max(4, window.innerHeight - h - 4);
+    pop.style.top = top + "px";
+  };
+  const close = () => { pinned = null; pop.classList.remove("pinned"); pop.style.display = "none"; };
   document.addEventListener("mouseover", e => {
+    if (pinned) return;
     const i = e.target.closest && e.target.closest(".info");
     if (!i) { pop.style.display = "none"; return; }
-    pop.innerHTML = `<div class="ihd">${i.dataset.t}</div>` + i.querySelector(".infodata").innerHTML;
-    pop.style.display = "block";
-    const r = i.getBoundingClientRect(), w = pop.offsetWidth;
-    pop.style.left = Math.max(4, Math.min(window.innerWidth - w - 4, r.right - w)) + "px";
-    pop.style.top = (r.bottom + 4) + "px";
+    show(i);
   });
+  document.addEventListener("click", e => {
+    if (e.target.closest && e.target.closest("#infoPop")) { if (e.target.closest(".x")) close(); return; }
+    const i = e.target.closest && e.target.closest(".info");
+    if (!i) { if (pinned) close(); return; }
+    e.preventDefault(); e.stopPropagation();
+    if (pinned === i) { close(); return; }
+    pinned = i; show(i); pop.classList.add("pinned");
+  }, true);
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && pinned) close(); });
 })();
+// the box: Setup (lists, touched, market cap, ADR now vs on the list, earnings) + SEC fundamentals (sec_fundamentals.py)
+function infoBox(i) {
+  const t = i.dataset.t, F = S.fund && S.fund.rows ? S.fund.rows[t] : null;
+  const tmp = document.createElement("div"); tmp.innerHTML = i.querySelector(".infodata").innerHTML;
+  const ar = tmp.querySelector(".adrrow"); if (ar) ar.remove();
+  const p = S.cache.get(t) || {}, arm = armedFor(t)[0];
+  const now = p.adr != null ? p.adr * 100 : arm && arm.adr != null ? arm.adr * 100 : null;
+  const was = ar ? +ar.dataset.v : null, wasD = ar ? ar.dataset.d : "";
+  let adr = "";
+  if (now != null || was != null) {
+    const v = now ?? was;
+    adr = `<div class="irow"><b>ADR14</b><span>${v.toFixed(1)}%` +
+      (now != null && was != null && Math.abs(now - was) >= 0.05 && wasD && wasD !== S.date ? ` <span class="na">· ${was.toFixed(1)}% on ${wasD.slice(5)} (last on a list)</span>` : "") +
+      `</span></div><div class="irow"><b>Stop</b><span>0.75 ADR ≈ ${(0.75 * v).toFixed(1)}% below the fill</span></div>`;
+  }
+  let en = "";                              // next report; else last report + 91 days, marked est.
+  if (p.earnings_next) en = `<div class="irow"><b>Earnings</b><span>next ${p.earnings_next}</span></div>`;
+  else if (p.earnings && p.earnings.length) {
+    const d = new Date(p.earnings[p.earnings.length - 1] + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + 91);
+    en = `<div class="irow"><b>Earnings</b><span>~${d.toISOString().slice(0, 10)} <span class="na">(est.: last report + 91 days)</span></span></div>`;
+  }
+  const gp = v => v == null ? `<span class="na">–</span>` : `<span class="${v >= 0 ? "pos" : "neg"}">${v >= 0 ? "+" : ""}${(v * 100).toFixed(2)}%</span>`;
+  const pc = v => v == null ? `<span class="na">–</span>` : `<span>${(v * 100).toFixed(2)}%</span>`;
+  const cur = F && F.currency && F.currency !== "USD" ? " " + F.currency : "";
+  const big = v => { if (v == null) return `<span class="na">–</span>`; const a = Math.abs(v), sg = v < 0 ? "−" : "";
+    const s = a >= 1e12 ? (a / 1e12).toFixed(2) + "T" : a >= 1e9 ? (a / 1e9).toFixed(2) + "B" : a >= 1e6 ? (a / 1e6).toFixed(1) + "M" : (a / 1e3).toFixed(0) + "K";
+    return `<span class="${v < 0 ? "neg" : ""}">${sg}${cur ? "" : "$"}${s}${cur}</span>`; };
+  const num = v => v == null ? `<span class="na">–</span>` : `<span class="${v < 0 ? "neg" : ""}">${v.toFixed(2)}</span>`;
+  const cell = (l, v) => `<b>${l}</b>${v}`;
+  let f;
+  if (!S.fund) f = `<div class="ifoot">Fundamentals loading…</div>`;
+  else if (!F) f = `<div class="ifoot">No SEC data for ${t} (foreign filer, fund, new IPO, or not pulled yet).</div>`;
+  else {
+    const q = F.period_end ? `quarter ending ${F.period_end}` : "no quarterly filings (yearly reports only)";
+    f = `<div class="isec">Growth · quarterly YoY</div><div class="igrid">` +
+        cell("EPS dil", gp(F.eps_dil_q_yoy)) + cell("Revenue", gp(F.rev_q_yoy)) +
+        cell("Net inc", gp(F.ni_q_yoy)) + cell("FCF TTM", gp(F.fcf_ttm_yoy)) + `</div>` +
+      `<div class="isec">Profitability & value</div><div class="igrid">` +
+        cell("ROE TTM", pc(F.roe_ttm)) + cell("P/E", F.pe == null ? `<span class="na">–</span>` : `<span>${F.pe.toFixed(2)}</span>`) +
+        cell("Div yld", pc(F.div_yield)) + cell("EPS TTM", num(F.eps_basic_ttm)) + `</div>` +
+      `<div class="isec">Size · fiscal year${F.fy_end ? " " + F.fy_end.slice(0, 7) : ""}</div><div class="igrid">` +
+        cell("Revenue", big(F.rev_fy)) + cell("Net inc", big(F.ni_fy)) + cell("FCF", big(F.fcf_fy)) + `<b></b><span></span></div>` +
+      `<div class="isec">Company</div>` +
+        `<div class="irow"><b>Sector</b><span>${F.sector || "–"}</span></div><div class="irow"><b>Industry</b><span>${F.industry || "–"}</span></div>` +
+      `<div class="ifoot">SEC filings · ${q}${F.filed ? ` · last filed ${F.filed}` : ""}` +
+        (F.pending ? `<br><span class="pend">Reported ${F.pending}: new 10-Q not on EDGAR yet, so these are the quarter before.</span>` : "") + `</div>`;
+  }
+  return `<div class="ihd">${t}${F && F.name ? `<span class="nm">${F.name}</span>` : ""}<span class="x" title="Close">✕</span></div>` +
+    `<div class="isec" style="border-top:0;padding-top:0;margin-top:2px">Setup</div>` + tmp.innerHTML + adr + en + f;
+}
 
 // the setup a card's header is colored by: your pattern tag first (so retagging recolors it), else the armed pattern
 const TAG_PAT = [["BPF", "Big Perfect Flag"], ["BG", "Big Green Flag"], ["PF", "Perfect HTF"], ["SG", "Green HTF"]];

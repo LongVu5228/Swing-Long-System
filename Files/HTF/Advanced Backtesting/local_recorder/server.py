@@ -565,6 +565,9 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, SD.clean(positions.view(q.get("refresh") == "1")))
             except Exception as exc:                            # missing key / sheet not shared / no network
                 return self._send(500, {"error": f"{type(exc).__name__}: {exc}"})
+        if u.path == "/api/scr/fund":                          # SEC EDGAR fundamentals for the info box (2026-12-29)
+            import sec_fundamentals
+            return self._send(200, SD.clean(sec_fundamentals.view()))
         if u.path == "/api/scr/sheet_preview":                 # what "Upload to Google Sheet" would write (nothing sent)
             import sheet_upload
             return self._send(200, SD.clean(sheet_upload.build_rows()))
@@ -739,6 +742,28 @@ if __name__ == "__main__":
                 SD.preload_day(SD.scan_dates()[-1])            # ready before the page asks
         except Exception as exc:  # noqa: BLE001
             print("market store update skipped:", exc)
+    _fund_day = {"d": None}
+    def _fund_update():
+        """Once a day, after the morning update: SEC fundamentals for whoever reported (a few minutes at most; the
+        first run pulls everything, ~15 min). Own thread so the scan / store never wait on it."""
+        try:                                        # once per new close in the all-stock store (not per calendar day)
+            if HTF not in sys.path:
+                sys.path.insert(0, HTF)
+            from htf_backtest import market_store as MS
+            cov = MS.coverage()
+            key = cov[1] if cov else datetime.now().date()
+        except Exception:  # noqa: BLE001
+            key = datetime.now().date()
+        if _fund_day["d"] == key:
+            return
+        _fund_day["d"] = key
+        def run():
+            try:
+                import sec_fundamentals
+                print(sec_fundamentals.refresh(verbose=False))
+            except BaseException as exc:  # noqa: BLE001  (sys.exit on a missing SEC contact must not kill the server)
+                print("SEC fundamentals skipped:", exc)
+        threading.Thread(target=run, daemon=True).start()
     def _warm():
         """Load what every page open needs (earnings dates, the latest day's bars) before the page asks for it."""
         try:
@@ -750,8 +775,10 @@ if __name__ == "__main__":
     threading.Thread(target=_warm, daemon=True).start()
     def _refresh_loop():
         """Startup pull, then every 30 min: P123 checks for missing days locally (no API call when none are due);
-        when a new scan day lands, bring the market store up too. The pages follow the new latest day on their own."""
+        when a new scan day lands, bring the market store up too. The pages follow the new latest day on their own.
+        SEC fundamentals refresh once a day after that (new closes for P/E, filings of whoever reported)."""
         _store_update()
+        _fund_update()
         while True:
             time.sleep(30 * 60)
             try:
@@ -762,6 +789,7 @@ if __name__ == "__main__":
                 # a new P123 day is due, or the all-stock store fell behind the scans (e.g. a failed update)
                 if p123_daily.missing_days() or (cov and SD.scan_dates() and cov[1] < SD.scan_dates()[-1]):
                     _store_update()
+                _fund_update()                              # no-op until the date changes
             except Exception as exc:  # noqa: BLE001
                 print("P123 re-check skipped:", exc)
     threading.Thread(target=_refresh_loop, daemon=True).start()

@@ -12,8 +12,8 @@ The SEC blocks requests without a contact in the User-Agent. Put one line in the
 (it is read here and sent only to sec.gov).
 
 Incremental: a company is pulled once, then again only when it has reported -- an earnings date (screener_data.earnings:
-history + Alpha Vantage calendar) on/after the last pull with no 10-Q/10-K filed since -- re-checked every 3 days for
-60 days (the 10-Q lands days to weeks after the press release), plus a safety re-pull every 100 days.
+history + Alpha Vantage calendar) on/after the last pull with no 10-Q/10-K filed since -- re-checked daily for
+60 days (measured 2026-12-29: 10-Q filed same day 62%, within 1 day 77%, 1 week 88%, 3 weeks 97%) (the 10-Q lands days to weeks after the press release), plus a safety re-pull every 100 days.
 
 Fields (quarterly values: 3-month facts; missing quarters derived from year-to-date facts, e.g. Q4 = FY - 9M):
   rev_q_yoy / ni_q_yoy / eps_dil_q_yoy   latest quarter vs the same quarter a year earlier
@@ -51,7 +51,7 @@ STATE = os.path.join(OUT_DIR, "state.json")
 OUT = os.path.join(OUT_DIR, "fundamentals.json")
 TICKERS_FILE = os.path.join(OUT_DIR, "company_tickers.json")
 
-RECHECK_DAYS, AFTER_EARN_DAYS, SAFETY_DAYS, SUBS_DAYS = 3, 60, 100, 180
+RECHECK_DAYS, AFTER_EARN_DAYS, SAFETY_DAYS, SUBS_DAYS = 1, 60, 100, 180   # re-check daily after earnings (2026-12-29)
 
 # tag priority per field; per period the first tag that has it wins (companies switch tags over the years)
 TAGS = {
@@ -409,12 +409,52 @@ def due(st, earn_dates, today):
     return False
 
 
+def refresh(tickers=None, force=False, verbose=True):
+    """Pull what's due and rewrite the output. The screener server calls this once a day after the morning update."""
+    a = argparse.Namespace(tickers=",".join(tickers) if tickers else None, force=force, show=False)
+    return _run(a, verbose)
+
+
+_VIEW = {"mtime": None, "data": None}
+KEEP = ("name", "sector", "industry", "currency", "period_end", "fy_end", "filed", "rev_q_yoy", "ni_q_yoy", "eps_dil_q_yoy",
+        "eps_dil_q", "eps_dil_q_prev", "fcf_ttm_yoy", "roe_ttm", "pe", "div_yield", "eps_basic_ttm", "rev_fy", "ni_fy", "fcf_fy")
+
+
+def view():
+    """For the screener: {built, rows: {ticker: fields}}, plus `pending` = the earnings date when the ticker has reported
+    but its 10-Q / 10-K isn't on EDGAR yet (the numbers shown are the quarter before)."""
+    if not os.path.exists(OUT):
+        return {"built": None, "rows": {}}
+    m = os.path.getmtime(OUT)
+    if _VIEW["mtime"] != m:
+        d = _load(OUT, {"rows": {}})
+        _VIEW.update(mtime=m, data={"built": d.get("built"),
+                                    "rows": {t: {k: r.get(k) for k in KEEP if r.get(k) is not None} for t, r in d["rows"].items()}})
+    data = _VIEW["data"]
+    sys.path.insert(0, HERE)
+    import screener_data as SD
+    today = date.today().isoformat()
+    rows = {}
+    for t, r in data["rows"].items():
+        try:
+            past = [e for e in SD.earnings(t) if e <= today]
+        except Exception:
+            past = []
+        if past and past[-1] > (r.get("filed") or "") and (date.today() - _d(past[-1])).days <= AFTER_EARN_DAYS:
+            r = dict(r, pending=past[-1])
+        rows[t] = r
+    return {"built": data["built"], "rows": rows}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tickers", help="comma list (default: the whole screener universe)")
     ap.add_argument("--force", action="store_true", help="pull again even if not due")
     ap.add_argument("--show", action="store_true", help="print the computed fields")
-    a = ap.parse_args()
+    return _run(ap.parse_args(), True)
+
+
+def _run(a, verbose):
     os.makedirs(FACTS, exist_ok=True)
     os.makedirs(SUBS, exist_ok=True)
     sec = Sec()
@@ -456,7 +496,8 @@ def main():
         state[key] = st
         if i % 100 == 0:
             _save(STATE, state)
-            print(f"  {i}/{len(todo)}  pulled {pulled}  {sec.n} requests  {time.time() - t0:.0f}s", flush=True)
+            if verbose:
+                print(f"  {i}/{len(todo)}  pulled {pulled}  {sec.n} requests  {time.time() - t0:.0f}s", flush=True)
     _save(STATE, state)
 
     closes = last_closes()
@@ -472,8 +513,10 @@ def main():
                  fetched=state.get(str(cik), {}).get("fetched"))
         rows[t] = r
     _save(OUT, {"built": datetime.now().isoformat(timespec="seconds"), "rows": rows})
-    print(f"done: {len(todo)} tickers ({pulled} pulled, {sec.n} SEC requests, {time.time() - t0:.0f}s); "
+    msg = (f"SEC fundamentals: {len(todo)} tickers ({pulled} pulled, {sec.n} SEC requests, {time.time() - t0:.0f}s); "
           f"{len(nomap)} not in the SEC ticker list (foreign / funds / renamed): {', '.join(nomap[:15])}{' ...' if len(nomap) > 15 else ''}")
+    if verbose:
+        print(msg)
     if a.show:
         pct = lambda v: "–" if v is None else f"{v * 100:+.1f}%"
         big = lambda v: "–" if v is None else f"{v / 1e6:,.1f}M"
@@ -485,6 +528,7 @@ def main():
                   f"NI q YoY {pct(r.get('ni_q_yoy'))}   FCF TTM YoY {pct(r.get('fcf_ttm_yoy'))}")
             print(f"  ROE TTM {pct(r.get('roe_ttm'))}   P/E {'–' if r.get('pe') is None else round(r['pe'], 1)}   Div yld {pct(r.get('div_yield'))}   "
                   f"EPS basic TTM {r.get('eps_basic_ttm')}   Rev FY {big(r.get('rev_fy'))}  NI FY {big(r.get('ni_fy'))}  FCF FY {big(r.get('fcf_fy'))}")
+    return msg
 
 
 if __name__ == "__main__":
