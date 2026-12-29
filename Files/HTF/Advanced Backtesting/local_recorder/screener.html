@@ -53,7 +53,7 @@
   .card .hd { display:flex; align-items:center; flex-wrap:nowrap; gap:4px 6px; padding:5px 8px; border-bottom:1px solid var(--soft); white-space:nowrap; overflow:hidden; }
   .card .tk { font-weight:700; background:var(--chip); padding:2px 7px; border-radius:4px; color:var(--fg); text-decoration:none; }
   .card .tk:hover { background:#dbe4ff; }
-  .chip.src.today { background:#2962ff; color:#fff; } .chip.src.grad { background:#78909c; color:#fff; }
+  .chip.src.today { background:#2962ff; color:#fff; } .chip.src.grad { background:#78909c; color:#fff; } .chip.src.bl { background:#455a64; color:#fff; }
   /* header filled with the setup color (armed pattern, else your pattern tag), same palette as the right panel */
   /* ---- Summary view (inside the screener; the right panel stays) */
   body.sum #gridSel, body.sum #tfs, body.sum #resetAll, body.sum .legend, body.sum .toolbar .hint, body.sum .pager { display:none !important; }
@@ -765,7 +765,10 @@ function listFor(k) {
       }
     }
     const out = [...seen.values()];
-    if (S.view === "both") out.sort((a, b) => (a.src === "today" ? 0 : 1) - (b.src === "today" ? 0 : 1) ||
+    // 2026-12-29: armed tickers that fell to the Backlog (aged out / moved by hand) still show here, chip "BL", at the end
+    if (S.view === "both" && S.armed)
+      for (const a of S.armed.active) if (!seen.has(a.ticker)) { seen.set(a.ticker, 1); out.push({ticker: a.ticker, src: "bl", armed: a}); }
+    if (S.view === "both") out.sort((a, b) => (a.src === "today" ? 0 : a.src === "bl" ? 2 : 1) - (b.src === "today" ? 0 : b.src === "bl" ? 2 : 1) ||
                                               (b.last_seen || "").localeCompare(a.last_seen || ""));
     else if (S.view !== "today") out.sort((a, b) => (b.last_seen || "").localeCompare(a.last_seen || ""));
     return out;
@@ -1112,18 +1115,19 @@ function header(it) {
   if (S.tab === "drawn") meta = `<span class="when" title="last drawing ${it.drawn.last_drawn.replace("T", " ")}">drawn ${it.drawn.last_drawn.slice(5, 10)} · ${it.drawn.n} line${it.drawn.n === 1 ? "" : "s"}</span>` +
                                 nums(it);
   else if (S.tab === "armed") meta = `<span class="meta">R1 ${fmt.px(it.armed.r1)} · armed ${it.armed.armed_on.slice(5)}</span>` + nums(it.armed);
+  else if (it.src === "bl") meta = nums(it, `<div class="irow"><b>Backlog</b><span>still armed: R1 ${fmt.px(it.armed.r1)}, armed ${it.armed.armed_on}</span></div>`);
   else if (S.view === "grads" || S.view === "backlog" || (S.view === "both" && it.src === "grad"))
     meta = nums(it, `<div class="irow"><b>Last on</b><span>${it.last_seen} · ${it.days_on} days on a list</span></div>`);
   else meta = nums(it);
   // Graduates: send a ticker you don't expect to set up soon to the Backlog (it comes back by itself if it hits a scan
   // again); Backlog: undo for the ones you moved
   let mv = "";
-  if (!SPECIAL.has(S.tab) && ["today", "grads", "both"].includes(S.view))
+  if (!SPECIAL.has(S.tab) && ["today", "grads", "both"].includes(S.view) && it.src !== "bl")
     mv = `<button class="mini-btn mv" data-mv="${it.ticker}" title="${S.view === "today" || it.src === "today"
       ? "Move to Backlog for today: if it's on a list again tomorrow, it's back on Today" : "Move to Backlog until it hits a scan again"}">→ B.L</button>`;
   if (!SPECIAL.has(S.tab) && S.view === "backlog" && S.backlog && S.backlog.moved.includes(it.ticker))
     mv = `<button class="mini-btn mv" data-mv="${it.ticker}" data-undo="1" title="Undo the move">↩ ${S.data && S.data.badges[it.ticker] ? "Today" : "Graduates"}</button>`;
-  const src = S.view === "both" ? `<span class="chip src ${it.src}" title="${it.src === "today" ? "On a list today" : "Graduate: on a list in the last 63 sessions"}">${it.src === "today" ? "TODAY" : "GRAD"}</span>` : "";
+  const src = S.view === "both" ? `<span class="chip src ${it.src}" title="${it.src === "today" ? "On a list today" : it.src === "bl" ? "In the Backlog, but still armed" : "Graduate: on a list in the last 63 sessions"}">${it.src === "today" ? "TODAY" : it.src === "bl" ? "BL" : "GRAD"}</span>` : "";
   return `<a class="tk" href="${url}" target="_blank" rel="noopener">${it.ticker}</a>${src}<span class="badges" data-t="${it.ticker}"></span>` + mv +
          `<span class="utslot" data-t="${it.ticker}"></span>` + meta;
 }
