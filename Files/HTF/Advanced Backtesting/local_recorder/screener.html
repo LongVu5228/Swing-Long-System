@@ -58,6 +58,7 @@
   /* ---- Summary view (inside the screener; the right panel stays) */
   body.sum #gridSel, body.sum #tfs, body.sum #resetAll, body.sum .legend, body.sum .toolbar .hint, body.sum .pager { display:none !important; }
   /* ---- Live positions view (2026-12-24): 2 x 2 cards, chart left + metrics right, closed trades below */
+  .card .msg.retry { cursor:pointer; color:#2962ff; text-decoration:underline; }
   #sortRev { padding:3px 8px; } #sortRev.on { background:#131722; color:#fff; border-color:#131722; }
   body.pos #sortRev { display:none !important; }
   body.pos #gridSel, body.pos .toolbar .hint, body.pos #tagFilter, body.pos #sortSel { display:none !important; }   /* 2026-12-29: filters/sort are grid-only; the pager pages positions */
@@ -950,7 +951,7 @@ function barsQueued(t, asof) {
 function bqPump() {
   while (BQ.run < 3 && BQ.q.length) {
     const j = BQ.q.shift(); BQ.run++;
-    getJSON(`/api/scr/bars?t=${encodeURIComponent(j.t)}&asof=${j.asof}`).then(j.res, j.rej).finally(() => { BQ.run--; bqPump(); });
+    getJSONRetry(`/api/scr/bars?t=${encodeURIComponent(j.t)}&asof=${j.asof}`).then(j.res, j.rej).finally(() => { BQ.run--; bqPump(); });
   }
 }
 async function toggleSumChart(row, want) {   // ▸ opens a 3M daily chart under the row, marking the summary day
@@ -1059,7 +1060,7 @@ async function renderPositions(refresh = false) {
   g.querySelectorAll(".ps-card").forEach(c => c.style.height = cardH + "px");
   for (const box of g.querySelectorAll(".ps-chart")) {
     const p = P[+box.dataset.i];
-    getJSON(`/api/scr/bars?t=${encodeURIComponent(p.ticker)}&asof=${d.asof}`).then(async b => {
+    getJSONRetry(`/api/scr/bars?t=${encodeURIComponent(p.ticker)}&asof=${d.asof}`).then(async b => {
       await drawingsLoad([p.ticker]);
       if (S.view !== "positions" || !box.isConnected) return;
       box.innerHTML = "";
@@ -1191,7 +1192,7 @@ async function loadChart(slot) {
   const body = slot.card.querySelector(".body");
   try {
     let p = S.cache.get(slot.ticker);
-    if (!p) { p = await getJSON(`/api/scr/bars?t=${encodeURIComponent(slot.ticker)}&asof=${S.date}`); S.cache.set(slot.ticker, p); }
+    if (!p) { p = await getJSONRetry(`/api/scr/bars?t=${encodeURIComponent(slot.ticker)}&asof=${S.date}`); S.cache.set(slot.ticker, p); }
     await drawingsLoad([slot.ticker]);
     if (!S.charts.includes(slot) || !slot.visible || slot.h) return;   // list changed / scrolled away while loading
     body.innerHTML = "";
@@ -1199,8 +1200,19 @@ async function loadChart(slot) {
     attachDrawings(slot.h, slot.ticker);
     enableDblArm(slot.h, slot.ticker);
     drawArmed(slot);
-  } catch (e) { body.innerHTML = `<div class="msg">no bars (${e.message})</div>`; }
+  } catch (e) {
+    const net = e instanceof TypeError;               // "Failed to fetch": server unreachable (restarting / busy), not "no data"
+    body.innerHTML = `<div class="msg${net ? " retry" : ""}">${net ? "couldn't reach the server · click to retry" : `no bars (${e.message})`}</div>`;
+    if (net) body.querySelector(".msg").onclick = () => { body.innerHTML = ""; loadChart(slot); };
+  }
   finally { slot.loading = false; }
+}
+// 2026-12-29: a card whose fetch fails at the network level (server restarting / busy at startup) retries 3x
+async function getJSONRetry(url) {
+  for (let k = 0; ; k++) {
+    try { return await getJSON(url); }
+    catch (e) { if (!(e instanceof TypeError) || k >= 3) throw e; await new Promise(r => setTimeout(r, 1000 * 2 ** k)); }
+  }
 }
 function armedFor(t) { return S.armed ? S.armed.active.concat(S.armed.watch).filter(a => a.ticker === t) : []; }
 function drawArmed(slot) {
@@ -1514,7 +1526,7 @@ async function buildMini(a) {
   if (!el) return;
   try {
     let p = S.cache.get(a.ticker);
-    if (!p) { p = await getJSON(`/api/scr/bars?t=${encodeURIComponent(a.ticker)}&asof=${S.date}`); S.cache.set(a.ticker, p); }
+    if (!p) { p = await getJSONRetry(`/api/scr/bars?t=${encodeURIComponent(a.ticker)}&asof=${S.date}`); S.cache.set(a.ticker, p); }
     await drawingsLoad([a.ticker]);
     if (!el.isConnected) return;
     const h = buildChart(el, p, S.ptf || "1M", {small: true});
