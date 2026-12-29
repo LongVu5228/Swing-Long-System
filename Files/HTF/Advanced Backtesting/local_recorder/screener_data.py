@@ -1033,6 +1033,41 @@ def _follow(tickers, day, upto):
     return out
 
 
+_RNOW = {}
+
+
+def returns_now(day, n=63):
+    """{store ticker: Close(day)/Open(n sessions earlier) - 1} for every stock -- the scan's own return formula, but as of
+    `day` for everyone (the Backlog's list return is from its last list day, often months old). 2026-12-29."""
+    key = (day, n, _store_sig())
+    if key in _RNOW:
+        return _RNOW[key]
+    from htf_backtest.market_store import read_retry
+    frames = []
+    for y in (int(day[:4]) - 1, int(day[:4])):
+        p = os.path.join(DATA, "market_daily", f"{y}.parquet")
+        if os.path.exists(p):
+            frames.append(read_retry(lambda p=p: pd.read_parquet(p, columns=["date", "ticker", "open", "close"])))
+    out = {}
+    if frames:
+        m = pd.concat(frames)
+        m = m[m.date <= day]
+        dates = sorted(m.date.unique())
+        if len(dates) > n:
+            d0, d1 = dates[-1 - n], dates[-1]
+            o = m[m.date == d0].set_index("ticker").open
+            c = m[m.date == d1].set_index("ticker").close
+            r = (c / o - 1).dropna()
+            # a one-day jump > 4x or < 1/4 inside the window = an unadjusted (reverse) split or broken penny data: leave out
+            w = m[(m.date >= d0) & (m.date <= d1)].sort_values("date")
+            j = w.close / w.groupby("ticker").close.shift()
+            bad = set(w.ticker[(j > 4) | (j < 0.25)])
+            out = {t: round(float(v), 4) for t, v in r.items() if o.get(t, 0) > 0 and t not in bad}
+    _RNOW.clear()
+    _RNOW[key] = out
+    return out
+
+
 _SCACHE = {}
 
 

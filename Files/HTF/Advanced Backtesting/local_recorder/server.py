@@ -565,6 +565,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, SD.clean(positions.view(q.get("refresh") == "1")))
             except Exception as exc:                            # missing key / sheet not shared / no network
                 return self._send(500, {"error": f"{type(exc).__name__}: {exc}"})
+        if u.path == "/api/scr/retnow":                        # 3M return as of the screener date, every stock (sort)
+            return self._send(200, SD.returns_now(q.get("date") or SD.scan_dates()[-1]))
         if u.path == "/api/scr/fund":                          # SEC EDGAR fundamentals for the info box (2026-12-29)
             import sec_fundamentals
             return self._send(200, SD.clean(sec_fundamentals.view()))

@@ -58,6 +58,8 @@
   /* ---- Summary view (inside the screener; the right panel stays) */
   body.sum #gridSel, body.sum #tfs, body.sum #resetAll, body.sum .legend, body.sum .toolbar .hint, body.sum .pager { display:none !important; }
   /* ---- Live positions view (2026-12-24): 2 x 2 cards, chart left + metrics right, closed trades below */
+  #sortRev { padding:3px 8px; } #sortRev.on { background:#131722; color:#fff; border-color:#131722; }
+  body.pos #sortRev { display:none !important; }
   body.pos #gridSel, body.pos .toolbar .hint, body.pos #tagFilter, body.pos #sortSel { display:none !important; }   /* 2026-12-29: filters/sort are grid-only; the pager pages positions */
   body.pos .pager { margin-left:auto; }
   #grid.posmode { display:block !important; overflow:auto; padding:8px; }
@@ -334,6 +336,7 @@
   <span class="legend"><span><i style="background:#2962ff"></i>SMA 10</span><span><i style="background:#ff9800"></i>SMA 20</span></span>
   <div class="tagfilter" id="tagFilter"></div>
   <select id="sortSel" class="sortsel" title="Sort the grid (every view, and the Summary columns)"></select>
+  <button id="sortRev" title="Reverse the sort order">⇅</button>
   <div class="pager"><button id="pgPrev">‹</button><span id="pgInfo"></span><button id="pgNext">›</button></div>
 </div>
 <main>
@@ -410,7 +413,9 @@ async function init() {
   $("sortSel").innerHTML = GRID_SORTS.map(([k, lab]) => `<option value="${k}">${lab}</option>`).join("");
   $("psortSel").innerHTML = PANEL_SORTS.map(([k, lab]) => `<option value="${k}">${lab}</option>`).join("");
   $("sortSel").value = S.sort; $("psortSel").value = S.psort;
-  $("sortSel").onchange = () => { S.sort = $("sortSel").value; keep("sort", S.sort); S.page = 0; render(); };
+  $("sortSel").onchange = () => { S.sort = $("sortSel").value; keep("sort", S.sort); S.page = 0; render(); loadRetNow(); };
+  S.sortRev = load("sortRev", "0") === "1"; $("sortRev").classList.toggle("on", S.sortRev);
+  $("sortRev").onclick = () => { S.sortRev = !S.sortRev; keep("sortRev", S.sortRev ? "1" : "0"); $("sortRev").classList.toggle("on", S.sortRev); S.page = 0; render(); };
   $("psortSel").onchange = () => { S.psort = $("psortSel").value; keep("psort", S.psort); if (S.armed) renderPanel(); };
   S.ptf = load("ptf", "1M"); if (!["1M", "2M", "3M"].includes(S.ptf)) S.ptf = "1M";
   const markPTF = () => document.querySelectorAll("#ptfs [data-ptf]").forEach(b => b.classList.toggle("on", b.dataset.ptf === S.ptf));
@@ -639,7 +644,8 @@ const armedRow = t => S.armed ? S.armed.active.find(a => a.ticker === t) : null;
 const num = (v, desc) => v == null || isNaN(v) ? Infinity : (desc ? -v : v);      // missing values always sort last
 const GRID_SORTS = [
   ["default", "Sort: list order", null],
-  ["ret", "Return (high → low)", r => num(r.ret ?? r.chg, true)],
+  ["ret", "Return on list (high → low)", r => num(r.ret ?? r.chg, true)],
+  ["retnow", "Return now, 3M (high → low)", r => num(retNow(r.ticker), true)],   // 2026-12-29: as of the screener date
   ["adr", "ADR (high → low)", r => num(adrPct(r.adr), true)],
   ["capd", "Market cap (high → low)", r => num(r.mktcap, true)],
   ["capa", "Market cap (low → high)", r => num(r.mktcap, false)],
@@ -660,8 +666,23 @@ const PANEL_SORTS = [
 ];
 function sortBy(rows, list, key) {
   const f = (list.find(x => x[0] === key) || [])[2];
-  if (!f) return rows;
-  return rows.map((r, i) => [f(r), i, r]).sort((x, y) => x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : x[1] - y[1]).map(x => x[2]);
+  const rev = list === GRID_SORTS && S.sortRev;          // ⇅: flip the order; missing values stay last
+  if (!f) return rev ? rows.slice().reverse() : rows;
+  const miss = v => v === Infinity || v === -Infinity || v == null || (typeof v === "number" && isNaN(v));
+  return rows.map((r, i) => [f(r), i, r]).sort((x, y) => {
+    const mx = miss(x[0]), my = miss(y[0]);
+    if (mx || my) return mx && my ? x[1] - y[1] : mx ? 1 : -1;
+    const c = x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0;
+    return (rev ? -c : c) || x[1] - y[1];
+  }).map(x => x[2]);
+}
+// "Return now": Close / Open 63 sessions earlier - 1 as of the screener date, every stock (server: SD.returns_now)
+function retNow(t) { return S.retNow && S.retNow.date === S.date ? S.retNow.r[t.split(/[.^]/)[0]] : undefined; }
+async function loadRetNow() {
+  if (S.sort !== "retnow" || (S.retNow && S.retNow.date === S.date) || S.retNowBusy) return;
+  S.retNowBusy = true;
+  try { const d = S.date, r = await getJSON("/api/scr/retnow?date=" + d); S.retNow = {date: d, r}; render(); }
+  catch (e) {} finally { S.retNowBusy = false; }
 }
 const QUICK_F = ["Untagged", "Armed", "Unarmed UT", "Unarmed DT", "Unarmed, no UT/DT"];
 const COMBO_F = { "Untagged": ["Untagged"], "Armed": ["Armed"], "Unarmed UT": ["Unarmed", "UT"], "Unarmed DT": ["Unarmed", "DT"],
@@ -1073,6 +1094,7 @@ function unloadChart(slot) {
 // Today / All armed / Recently drawn scroll; Graduates and Backlog (long lists) use page arrows
 function scrollMode() { return (S.view === "today" && S.tab !== "all") || SPECIAL.has(S.tab); }   // "All" pages left / right
 function render() {
+  loadRetNow();                                   // "Return now" sort: fetch that date's returns once, then re-render
   if (S.obs) S.obs.disconnect();
   S.charts.forEach(unloadChart); S.charts = [];
   document.body.classList.toggle("sum", S.view === "summary");
