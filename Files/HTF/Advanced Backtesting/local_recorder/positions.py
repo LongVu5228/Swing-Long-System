@@ -171,7 +171,7 @@ def build(cur_rows, hist_rows, read_at, asof=None):
     R = [d["R"] for d in done if d["R"] is not None]
     return {"asof": asof, "read_at": read_at, "account": acct, "positions": pos, "closed": done,
             "totals": {"n": len(pos), "value": s("value"), "open_risk": s("open_risk"), "risk_usd": s("risk_usd"),
-                       "pl_usd": s("pl_usd"), "earn_warn": sum(1 for p in pos if p.get("earnings_warn")),
+                       "pl_usd": s("pl_usd"), "pl_R": s("pl_R"), "earn_warn": sum(1 for p in pos if p.get("earnings_warn")),
                        "closed_n": len(done), "closed_R": sum(R), "closed_usd": sum(d["pl_usd"] or 0 for d in done),
                        "closed_wins": sum(1 for x in R if x > 0)}}
 

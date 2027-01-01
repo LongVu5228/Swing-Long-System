@@ -1017,7 +1017,8 @@ async function renderPositions(refresh = false) {
     stat(usd(T.value), "Position value", acct ? `${(T.value / acct * 100).toFixed(1)}% of the $${acct.toLocaleString()} account` : "") +
     stat(usd(T.risk_usd), "Starting risk", "Sum of R Risk Amount (entry − first stop) on the sheet") +
     stat(usd(T.open_risk), "Open risk to stops", "Shares left × (last close − current stop): what you'd give back if every stop hit") +
-    stat(`<span class="${sg(T.pl_usd)}">${usd(T.pl_usd)}</span>`, "Open P/L", "Unrealized + partials taken (partials est. at their levels)") +
+    stat(`<span class="${sg(T.pl_usd)}">${usd(T.pl_usd)}${T.pl_R != null ? ` · ${R(T.pl_R)}` : ""}</span>`, "Open P/L",
+         "Unrealized + partials taken (partials est. at their levels). R = the sum of each position's P/L in its own R") +
     (T.earn_warn ? stat(`<span class="warn">${T.earn_warn}</span>`, "Earnings ≤ 10 days") : "") +
     stat(T.closed_n ? `${R(T.closed_R)} <small>${T.closed_wins}/${T.closed_n} won</small>` : "–", "Closed trades") +
     `<span class="ps-read">sheet read ${d.read_at} · prices = close ${d.asof} <button id="psRefresh" class="mini-btn" title="Read the sheet again">↻ Refresh</button></span></div>`;
