@@ -828,7 +828,7 @@ def _sessions_between(a, b):
 
 def _crossed_on(df, it, asof):
     """First session after the arm date whose high reached R1 + 1c (None = not yet). A price fact, not a trade."""
-    trig = round(it["r1"] + 0.01, 2)
+    trig = round(float(it.get("r1_orig") or it["r1"]) + 0.01, 2)     # the R1 you drew (R1 may be raised since)
     after = df[(df.date > it["armed_on"]) & (df.date <= asof)]
     hit = after[after.high >= trig]
     return hit.date.iloc[0] if len(hit) else None
@@ -859,18 +859,54 @@ def spy_gate(day):
     return ok
 
 
+def sheet_entries():
+    """{ticker: [entry dates]} from the HTF Google Sheet (Current Positions + History = real fills), or None when the
+    sheet can't be read (then nothing is marked traded and no R1 is raised). positions.view is cached 60 s."""
+    try:
+        import positions
+        v = positions.view()
+    except Exception as exc:  # noqa: BLE001
+        print("sheet read failed (traded check skipped):", exc)
+        return None
+    out = {}
+    for r in list(v.get("positions") or []) + list(v.get("closed") or []):
+        if r.get("ticker") and r.get("entry_date"):
+            out.setdefault(r["ticker"], []).append(r["entry_date"][:10])
+    return out
+
+
+def _r1_state(df, it, asof):
+    """2027-01-01 rule: a break of R1 + 1c WITHOUT a fill keeps the flag armed and moves R1 up to the highest high since
+    the break (it ratchets on every new high). Returns (r1 now, first break day or None, day of that high or None).
+    Derived from price each time from the original R1, so viewing an older day shows the R1 of that day."""
+    r1o = float(it.get("r1_orig") or it["r1"])
+    after = df[(df.date > it["armed_on"]) & (df.date <= asof)]
+    hit = after[after.high >= round(r1o + 0.01, 2)]
+    if not len(hit):
+        return r1o, None, None
+    first = hit.date.iloc[0]
+    tail = after[after.date >= first]
+    k = tail.high.values.argmax()
+    return float(tail.high.iloc[k]), first, tail.date.iloc[k]
+
+
 def armed_view(mode, asof):
-    """Active / watch / history items as of asof, with order preview, context and estimated trade state."""
+    """Active / touched / traded / watch / history items as of asof, with order preview, context and trade state.
+
+    2027-01-01: "touched" no longer disarms. A break of R1 that the bot did NOT fill (SPY gate off, no fill after 10:00,
+    earnings...) stays armed with R1 raised to the high of day (Touched R1 section, still sent to the sheet). A real fill
+    (a row on the sheet's Current Positions / History with an entry date on/after the arm date) = status "traded"
+    (Traded section, UT tag). Items auto-disarmed under the old rule keep status "touched" and show in History."""
     s = settings()
     risk_usd = s["account"] * s["risk_pct"] / 100
     lists = lists_for(asof) if asof in set(scan_dates()) else {"badges": {}, "lists": {}}
     caps = {r["ticker"]: r for v in lists["lists"].values() for r in v}
-    # 2026-12-03: a flag that touches R1 + 1c is AUTO-DISARMED (status "touched", touched_on = that day). It shows in
-    # Touched R1 on its touch day, then in History (= flags that triggered, last 30 days). Hand disarms are not shown.
-    active, watch, hist, events, touched = [], [], [], [], []
+    active, watch, hist, events, touched, traded = [], [], [], [], [], []
     latest = scan_dates()[-1] if scan_dates() else asof
     cut30 = d10(pd.Timestamp(asof) - pd.Timedelta(days=30))
-    newly = {}                                           # id -> touch day, saved below (live list, latest day only)
+    persist = mode == "live" and asof == latest
+    ents = sheet_entries() if mode == "live" else {}
+    upd = {}                                             # id -> fields to save (live list, latest day only)
     preload([i["ticker"] for i in _load(mode) if i["armed_on"] <= asof], asof)
     for it in _load(mode):
         if it["armed_on"] > asof:
@@ -882,64 +918,101 @@ def armed_view(mode, asof):
         win_end = _window_end(it["armed_on"])
         left = max(0, WINDOW_SESSIONS - _sessions_between(it["armed_on"], asof))
         last = float(df.close.iloc[-1])
-        trig = round(it["r1"] + 0.01, 2)
+        st0 = it["status"]
+        r1, first, hod_day = (_r1_state(df, it, asof) if st0 in ("armed", "traded") else (it["r1"], None, None))
+        if st0 == "traded" and it.get("traded_on", "") > asof:
+            st0 = "armed"                                # viewing a day before the fill: it was still armed then
+        trig = round(r1 + 0.01, 2)
         stop = trig * (1 - STOP_ADR * a) if a else None
         rps = trig - stop if stop else None
         shares = int(risk_usd // rps) if rps and rps > 0 else None
         nxt = next((d for d in earnings(it["ticker"]) if d > asof), None)
-        row = dict(it, last=last, last_date=df.date.iloc[-1], pct_to_r1=trig / last - 1, sessions_left=left,
+        row = dict(it, r1=r1, r1_orig=float(it.get("r1_orig") or it["r1"]), last=last, last_date=df.date.iloc[-1],
+                   pct_to_r1=trig / last - 1, sessions_left=left,
                    r1_days=_sessions_between(it["r1_date"], asof),   # trading days since the R1 candle
                    window_end=win_end, adr=a, trigger=trig, stop=stop, stop_pct=(1 - stop / trig) if stop else None,
                    shares=shares, position=shares * trig if shares else None, risk_usd=risk_usd,
                    earnings_next=nxt, earnings_in_window=bool(nxt and nxt <= _soon(asof)),
                    badges=lists["badges"].get(it["ticker"], []),
                    mktcap=caps.get(it["ticker"], {}).get("mktcap"), bucket=caps.get(it["ticker"], {}).get("bucket"))
-        if it["status"] == "disarmed":
+        if st0 == "disarmed":
             if it.get("was") == "watch":
                 continue
             if mode == "live" and it.get("updated", "")[:10] >= asof:     # disarmed since the latest scan day
                 events.append({"kind": "disarmed", "ticker": it["ticker"], "id": it["id"], "pattern": it["pattern"]})
             continue                                     # hand disarms no longer go to History
-        if it["status"] == "watch":
+        if st0 == "watch":
             watch.append(row)
             continue
-        if it["status"] == "touched":
+        if st0 == "touched":                             # old rule (before 2027-01-01): auto-disarmed on the touch
             xd = it.get("touched_on")
-            if xd and xd > asof:                        # viewing a day before it touched: it was still armed then
+            if xd and xd > asof:
                 xd = None
-        else:
-            xd = _crossed_on(df, it, asof)              # price fact only: no simulated fills / stops / R
-            if xd and mode == "live" and asof == latest:
-                newly[it["id"]] = xd                    # auto-disarm: it triggered
-        row.update(state="TOUCHED" if xd else "WAITING", crossed_on=xd,
-                   crossed_spy_ok=spy_gate(xd) if xd else None, since_cross=(last / trig - 1) if xd else None)
-        if xd == asof:                                  # touched on this day: Touched R1 + "What changed"
-            events.append({"kind": "crossed", "ticker": it["ticker"], "id": it["id"], "pattern": it["pattern"],
-                           "spy_ok": row["crossed_spy_ok"], "close_vs_trig": last / trig - 1})
+            row.update(state="TOUCHED" if xd else "WAITING", crossed_on=xd,
+                       crossed_spy_ok=spy_gate(xd) if xd else None, since_cross=(last / trig - 1) if xd else None)
+            tr_on = min((e for e in (ents or {}).get(it["ticker"], []) if it["armed_on"] <= e <= asof), default=None) if xd else None
+            if tr_on:                                    # it was really filled: Traded (display only, status unchanged)
+                row.update(state="TRADED", traded_on=tr_on)
+                if tr_on >= cut30:
+                    traded.append(row)
+            elif xd and xd >= cut30:
+                hist.append(row)
+            elif not xd:
+                active.append(row)
+            continue
+        # a real fill on the sheet since the arm date -> traded
+        tr_on = it.get("traded_on") if st0 == "traded" else None
+        if not tr_on and ents:
+            tr_on = min((e for e in ents.get(it["ticker"], []) if it["armed_on"] <= e <= asof), default=None)
+        if tr_on:
+            row.update(state="TRADED", traded_on=tr_on, crossed_on=first,
+                       crossed_spy_ok=spy_gate(first) if first else None, since_cross=(last / trig - 1) if first else None)
+            if tr_on >= cut30:
+                traded.append(row)
+            if tr_on == asof:
+                events.append({"kind": "traded", "ticker": it["ticker"], "id": it["id"], "pattern": it["pattern"]})
+            if persist and st0 != "traded":
+                upd[it["id"]] = {"status": "traded", "traded_on": tr_on, "ut": True}
+            continue
+        if first:                                        # broke R1, no fill: stays armed, R1 = high since the break
+            row.update(state="TOUCHED", crossed_on=first, touched_on=first, r1_hod_day=hod_day,
+                       crossed_spy_ok=spy_gate(first), since_cross=last / trig - 1, sheet_unknown=ents is None)
             touched.append(row)
-        elif xd:
-            if xd >= cut30:
-                hist.append(row)                        # touched on an earlier day: History
-        else:
-            active.append(row)
-    if newly:
+            active.append(row)                           # still armed: grid markers, counts, the sheet upload
+            if first == asof:
+                events.append({"kind": "crossed", "ticker": it["ticker"], "id": it["id"], "pattern": it["pattern"],
+                               "spy_ok": row["crossed_spy_ok"], "close_vs_trig": last / trig - 1})
+            elif hod_day == asof:
+                events.append({"kind": "raised", "ticker": it["ticker"], "id": it["id"], "pattern": it["pattern"]})
+            if persist and ents is not None and (abs(float(it["r1"]) - r1) > 1e-9 or not it.get("touched_on")):
+                upd[it["id"]] = {"r1": r1, "r1_orig": row["r1_orig"], "touched_on": first, "r1_hod_day": hod_day}
+            continue
+        row.update(state="WAITING", crossed_on=None, crossed_spy_ok=None, since_cross=None)
+        active.append(row)
+    if upd:
         with LOCK:                                      # re-read so a concurrent arm / disarm isn't lost
             items = _load(mode)
             for x in items:
-                if x["id"] in newly and x.get("status") == "armed":
-                    x.update(status="touched", touched_on=newly[x["id"]], updated=datetime.now().isoformat(timespec="seconds"))
+                u = upd.get(x["id"])
+                if u and x.get("status") in ("armed", "traded"):
+                    x.update({k: v for k, v in u.items() if k != "ut"}, updated=datetime.now().isoformat(timespec="seconds"))
             _save(mode, items)
-        for t in {x["ticker"] for x in items if x["id"] in newly}:
-            tag_touched_ut(t)                           # 2026-12-28: a touch broke out up, so it keeps a UT tag
+        for t in {x["ticker"] for x in items if upd.get(x["id"], {}).get("ut")}:
+            tag_touched_ut(t)                           # UT only on a real fill (2027-01-01)
     active.sort(key=lambda x: x["armed_on"])
     hist.sort(key=lambda x: x.get("crossed_on") or "", reverse=True)
-    touches = {}                                        # latest R1 touch per ticker (any age): grid info + chart arrow
+    seen = set()                                        # one fill can match two arms of the same ticker: keep the newest
+    traded = [x for x in sorted(traded, key=lambda x: x["armed_on"], reverse=True)
+              if not ((x["ticker"], x["traded_on"]) in seen or seen.add((x["ticker"], x["traded_on"])))]
+    traded.sort(key=lambda x: x.get("traded_on") or "", reverse=True)
+    touches = {}                                        # latest R1 break per ticker (any age): grid info + chart arrow
     for x in _load(mode):
-        if x.get("status") == "touched" and x.get("touched_on") and x["touched_on"] <= asof:
-            if x["touched_on"] > touches.get(x["ticker"], ["", 0])[0]:
-                touches[x["ticker"]] = [x["touched_on"], x.get("r1")]
-    return {"active": active, "touched": touched, "watch": watch, "history": hist, "events": events,
-            "spy_ok": spy_gate(asof), "settings": s, "asof": asof, "mode": mode, "touches": touches}
+        d = x.get("touched_on") or (x.get("traded_on") if x.get("status") == "traded" else None)
+        if x.get("status") in ("touched", "armed", "traded") and d and d <= asof and d > touches.get(x["ticker"], ["", 0])[0]:
+            touches[x["ticker"]] = [d, x.get("r1_orig") or x.get("r1")]
+    return {"active": active, "touched": touched, "traded": traded, "watch": watch, "history": hist, "events": events,
+            "spy_ok": spy_gate(asof), "settings": s, "asof": asof, "mode": mode, "touches": touches,
+            "sheet_ok": ents is not None}
 
 
 class Ready(list):

@@ -397,7 +397,8 @@
   <aside id="panel">
     <details id="newsBox" open><summary>What changed <span class="n" id="nNews"></span></summary><div id="news"></div></details>
     <details id="armedBox" open><summary>Armed R1 <span class="n" id="nActive"></span><span id="ptfs" style="float:right"><button class="mini-btn" data-ptf="1M">1M</button> <button class="mini-btn" data-ptf="2M">2M</button> <button class="mini-btn" data-ptf="3M">3M</button> <button class="mini-btn" id="resetMini" title="Snap the panel charts back to the selected range">Reset zoom</button></span></summary><div class="psort">Sort <select id="psortSel" class="sortsel" title="Sort Armed R1 and Touched R1"></select></div><div id="active" class="sqgrid"></div></details>
-    <details id="aboveBox" open><summary>Touched R1 <span class="n" id="nAbove"></span></summary><div id="above" class="sqgrid"></div></details>
+    <details id="aboveBox" open><summary title="Broke R1 but the bot didn't fill (SPY gate off, no fill after 10:00, earnings...). Still armed: R1 moved up to the high since the break, sent to the sheet at that level.">Touched R1 · not traded <span class="n" id="nAbove"></span></summary><div id="above" class="sqgrid"></div></details>
+    <details id="tradedBox" open><summary title="Real fills: the ticker has a row on the sheet's Current Positions / History with an entry on or after the arm date (last 30 days)">Traded <span class="n" id="nTraded"></span></summary><div id="traded" class="sqgrid"></div></details>
     <details id="histBox"><summary>History, last 30 days <span class="n" id="nHist"></span></summary><div id="hist" class="sqgrid"></div></details>
     <div class="note">Price only, no simulated trades: "touched" = a high reached R1 + 1¢. Real positions will come
       from DAS. Buy-stop = R1 + 1¢, raised to the 30-minute high + 1¢ at 10:00 if that is higher.</div>
@@ -1567,14 +1568,14 @@ function decorate() {
   const badges = S.data ? S.data.badges : {};
   const gb = S.view === "backlog" ? (S.backlog ? S.backlog.bbadges : {}) : (S.data ? S.data.gbadges || {} : {});
   // red "R1" chip: this ticker touched its R1 on the day shown (it was auto-disarmed); only on that day
-  const hit = new Map(((S.armed && S.armed.touched) || []).map(a => [a.ticker, a]));
+  const hit = new Map(((S.armed && S.armed.touched) || []).filter(a => a.crossed_on === S.date).map(a => [a.ticker, a]));
   document.querySelectorAll(".lists").forEach(el => {       // right side: which lists (today / was on)
     const t = el.dataset.t, h = hit.get(t);
     el.innerHTML = (badges[t] || []).map(w => `<span class="chip w${w}" title="on the ${w} list today">${w}</span>`).join(" ") +
       (badges[t] ? "" : (gb[t] || []).map(w => `<span class="chip w${w} grad" title="was on the ${w} list">${w}</span>`).join(" ")) ||
       `<span style="color:var(--muted)">none</span>`;
     const slot = el.closest(".card") && el.closest(".card").querySelector(".r1slot");
-    if (slot) slot.innerHTML = h ? `<span class="chip r1hit" title="Touched R1 ${fmt.px(h.r1)} on ${h.crossed_on} (auto-disarmed)">R1</span>` : "";
+    if (slot) slot.innerHTML = h ? `<span class="chip r1hit" title="Broke R1 ${fmt.px(h.r1_orig)} on ${h.crossed_on}, not traded: still armed, R1 raised to ${fmt.px(h.r1)}">R1</span>` : "";
   });
   document.querySelectorAll(".touchrow").forEach(el => {   // ⓘ: last R1 touch (date + R1)
     const tc = touchOf(el.dataset.t);
@@ -1742,25 +1743,34 @@ function sqCard(a, kind = "active") {
     `<span class="sqtags">${tagsOf(a.ticker).filter(x => !TAG_PAT.some(([k]) => k === x)).map(x => `<span class="tag ${x.replace("/", "")}">${x}</span>`).join("")}</span>` +
     `<span class="ico">${sqInfo(a, kind)}<button class="tagbtn" data-tag="${a.ticker}" title="Tags: ${tagsOf(a.ticker).join(", ") || "none"}">🏷</button>` +
     `<a href="${url}" target="_blank" rel="noopener" title="Open the full chart">↗</a>` +
-    (kind === "hist" && a.status !== "armed" ? "" : `<button data-dis="${a.id}" title="${kind === "watch" ? "Remove from watch" : "Disarm"}">✕</button>`) + `</span></div>` +
+    ((kind === "hist" || kind === "traded") && a.status !== "armed" ? "" : `<button data-dis="${a.id}" title="${kind === "watch" ? "Remove from watch" : "Disarm"}">✕</button>`) + `</span></div>` +
     `</div><div class="sqchart"></div></div>`;
 }
 // 2026-12-03: pattern / R1 / days since the R1 candle / distance to R1 moved behind an ⓘ (hover), like the grid cards
 function sqInfo(a, kind) {
-  const st = kind === "hist" ? histNote(a) : a.crossed_on ? crossNote(a) : kind === "above" ? `+${(-a.pct_to_r1 * 100).toFixed(1)}% above`
+  const st = kind === "traded" ? `traded ${a.traded_on} (fill on the sheet)` : kind === "hist" ? histNote(a)
+           : kind === "above" ? touchNote(a) : a.crossed_on ? crossNote(a)
            : a.pct_to_r1 == null ? "–" : (a.pct_to_r1 * 100).toFixed(1) + "% to R1";
+  const raised = a.r1_orig != null && Math.abs(a.r1_orig - a.r1) > 1e-9;
   return `<span class="info" data-t="${a.ticker}">ⓘ<span class="infodata">` +
     `<div class="irow"><b>Pattern</b><span>${patternOf(a.ticker) || a.pattern}</span></div>` +
-    `<div class="irow"><b>R1</b><span>${fmt.px(a.r1)} · candle ${a.r1_date} (${a.r1_days ?? "–"}d ago)</span></div>` +
+    (raised ? `<div class="irow"><b>R1 now</b><span>${fmt.px(a.r1)} · high of ${a.r1_hod_day || "–"}</span></div>` +
+              `<div class="irow"><b>Drawn R1</b><span>${fmt.px(a.r1_orig)} · candle ${a.r1_date}</span></div>`
+            : `<div class="irow"><b>R1</b><span>${fmt.px(a.r1)} · candle ${a.r1_date} (${a.r1_days ?? "–"}d ago)</span></div>`) +
     `<div class="irow"><b>Status</b><span>${st}</span></div>` +
     (a.armed_on ? `<div class="irow"><b>Armed</b><span>${a.armed_on}</span></div>` : "") + `</span></span>`;
+}
+function touchNote(a) {             // broke R1 without a fill: still armed, R1 raised to the high since the break
+  return `broke ${fmt.px(a.r1_orig)} on ${a.crossed_on.slice(5)}${a.crossed_spy_ok === false ? " (SPY<200d)" : ""}, not traded · ` +
+    `R1 now ${fmt.px(a.r1)}, ${a.pct_to_r1 >= 0 ? (a.pct_to_r1 * 100).toFixed(1) + "% away" : "above"}${a.sheet_unknown ? " · sheet unreadable: fill unknown" : ""}`;
 }
 function crossNote(a) {             // already crossed R1: when, and where the close is vs the trigger (price only)
   const p = a.since_cross == null ? "" : ` ${a.since_cross >= 0 ? "+" : ""}${(a.since_cross * 100).toFixed(1)}%`;
   return `<span title="High reached R1 + 1¢ on ${a.crossed_on}${a.crossed_spy_ok === false ? " (SPY below its 200-day: no entry)" : ""}. Close vs trigger:${p}">✓ ${a.crossed_on.slice(5)}${p}</span>`;
 }
 // "What changed" on this day: price facts only (no simulated trades). The SPY line says whether entries were allowed.
-const EV = {crossed: ["▲", "touched R1"], disarmed: ["–", "disarmed"]};
+const EV = {traded: ["✓", "traded (filled)"], crossed: ["▲", "broke R1, not traded (still armed, R1 raised)"],
+            raised: ["↑", "made a new high: R1 raised"], disarmed: ["–", "disarmed"]};
 function renderNews(evs) {
   $("nNews").textContent = evs.length || "";
   const spy = S.armed && S.armed.spy_ok === false
@@ -1818,8 +1828,12 @@ function renderPanel() {
   // Price only, no trades. Red-flag watch items are no longer shown in the panel (removed 2026-11-30).
   // Armed R1 = still waiting; Touched R1 = touched on this day (auto-disarmed by the server); History = touched on an
   // earlier day (last 30 days). Hand disarms aren't listed.
-  const below = A.active.slice(), above = (A.touched || []).slice(), hist = (A.history || []).slice();
+  // 2027-01-01: Armed R1 = waiting; Touched R1 = broke R1 without a fill (still armed, R1 raised); Traded = real fills
+  // from the sheet; History = auto-disarmed touches from before the new rule.
+  const below = A.active.filter(a => a.state !== "TOUCHED"), above = (A.touched || []).slice(), hist = (A.history || []).slice(),
+        trd = (A.traded || []).slice();
   $("nActive").textContent = below.length; $("nAbove").textContent = above.length; $("nHist").textContent = hist.length;
+  $("nTraded").textContent = trd.length;
   // mini charts are rebuilt only when the set of armed flags (or the date) changes; otherwise just the text refreshes,
   // so zoom and drawings-in-progress survive the refresh that runs every time the window regains focus
   // closest to R1 first (by |distance| from the last close; no price yet -> bottom)
@@ -1829,15 +1843,16 @@ function renderPanel() {
   above.splice(0, above.length, ...sortBy(above, PANEL_SORTS, ps));
   renderNews(A.events || []);
   const sigOf = L => L.map(a => a.id + ":" + a.r1 + ":" + (patternOf(a.ticker) || a.pattern) + ":" + (a.crossed_on || "") + ":" + tagsOf(a.ticker).join("/")).join(",");
-  const sig = S.date + "|" + ps + "|" + sigOf(below) + "|" + sigOf(above) + "|" + sigOf(hist);
+  const sig = S.date + "|" + ps + "|" + sigOf(below) + "|" + sigOf(above) + "|" + sigOf(hist) + "|" + sigOf(trd);
   if (sig !== S.panelSig) {
     S.minis.forEach(h => { h.detach(); h.chart.remove(); }); S.minis = [];
     $("active").innerHTML = below.length ? below.map(a => sqCard(a)).join("") :
       `<div class="empty" style="grid-column:1 / -1">${A.active.length ? "Every armed ticker has touched its R1." : "Nothing armed. Double-click a candle on any chart to arm it."}</div>`;
-    $("above").innerHTML = above.map(a => sqCard(a, "above")).join("") || `<div class="empty" style="grid-column:1 / -1">No armed ticker has touched its R1 yet.</div>`;
+    $("above").innerHTML = above.map(a => sqCard(a, "above")).join("") || `<div class="empty" style="grid-column:1 / -1">No armed ticker has broken its R1 without a fill.</div>`;
+    $("traded").innerHTML = trd.map(a => sqCard(a, "traded")).join("") || `<div class="empty" style="grid-column:1 / -1">No fills in the last 30 days.</div>`;
     $("hist").innerHTML = hist.map(a => sqCard(a, "hist")).join("") || `<div class="empty" style="grid-column:1 / -1">none</div>`;
     S.panelSig = sig;
-    below.concat(above, hist).forEach(buildMini);
+    below.concat(above, trd, hist).forEach(buildMini);
   }
   $("panel").onclick = async e => {
     const g = e.target.closest("#news [data-go]");

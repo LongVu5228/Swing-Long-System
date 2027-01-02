@@ -40,12 +40,14 @@ def build_rows():
     """The rows the button would write, plus warnings. Nothing is sent."""
     dates = SD.scan_dates()
     latest = dates[-1]
-    SD.armed_view("live", latest)                       # applies today's auto-disarms (status "touched") first
+    av = SD.armed_view("live", latest)                  # applies today's fills (traded) and raised R1s first
     trade_day = next_session(latest)
     gate = SD.spy_gate(trade_day)
     stale_cut = dates[-STALE_SESSIONS] if len(dates) >= STALE_SESSIONS else dates[0]
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
     warn, rows = [], []
+    if not av.get("sheet_ok", True):
+        warn.append("could not read the Google Sheet: fills unknown, R1 not raised for new breaks (those are SKIPPED below)")
     today = SD.d10(pd.Timestamp.now())
     last_done = SD.d10(SD.TD[SD.TD < pd.Timestamp(today)][-1]) if (SD.TD < pd.Timestamp(today)).any() else latest
     if latest < last_done:
@@ -63,6 +65,10 @@ def build_rows():
             continue
         if df.date.iloc[-1] != latest:
             warn.append(f"{it['ticker']}: last bar {df.date.iloc[-1]}, not {latest}")
+        # safety: a break of R1 that wasn't applied yet (sheet unreadable) would send a buy-stop BELOW the price
+        if (df[df.date > it["armed_on"]].high >= round(float(it["r1"]) + 0.01, 2)).any():
+            warn.append(f"{it['ticker']}: broke R1 {it['r1']} but the fill check didn't run -- SKIPPED")
+            continue
         a = SD.adr14(df)
         pc = float(df.close.iloc[-1])
         if a is None:
