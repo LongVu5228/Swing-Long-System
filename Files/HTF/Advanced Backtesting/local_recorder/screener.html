@@ -75,7 +75,8 @@
   .bb-top .mk { color:var(--muted); font-size:12px; margin-left:auto; }
   .bb-main { flex:1; display:flex; gap:8px; min-height:0; }
   .bb-plot { flex:1; min-width:0; border:1px solid var(--line); border-radius:6px; position:relative; }
-  .bb-plot svg { width:100%; height:100%; display:block; }
+  .bb-plot svg { width:100%; height:100%; display:block; user-select:none; }
+  .bb-plot { cursor:grab; } .bb-plot.drag { cursor:grabbing; }
   .bb-plot .bub { cursor:pointer; } .bb-plot .bub:hover circle.b { stroke:#131722; stroke-width:2; }
   .bb-plot .bub .tr { stroke-opacity:.28; } .bb-plot .bub .td { fill-opacity:.25; }
   .bb-plot .bub:hover .tr, .bb-plot .bub.sel .tr { stroke-opacity:1; stroke-width:2.5; } .bb-plot .bub:hover .td, .bb-plot .bub.sel .td { fill-opacity:.9; }
@@ -1141,10 +1142,46 @@ async function renderBubbles() {
       <span class="bb-key"><span>size = on your Today + Grads</span>
         <span><i style="background:#90a4ae"></i>no new</span><span><i style="background:#ffb74d"></i>1 new</span>
         <span><i style="background:#fb8c00"></i>2–3</span><span><i style="background:#e65100"></i>4+ new breakouts (5 days)</span></span>
+      <button id="bbReset" title="Back to the full view (or double-click the chart)">Reset zoom</button>
       <span class="mk" id="bbMk"></span></div>
     <div class="bb-main"><div class="bb-plot" id="bbPlot"></div><div class="bb-side" id="bbSide"></div></div>`;
   const up = g.querySelector("[data-up]");
-  if (up) up.onclick = () => { B.level = null; B.ind = null; B.members = null; renderBubbles(); };
+  if (up) up.onclick = () => { B.level = null; B.ind = null; B.members = null; B.view = null; renderBubbles(); };
+  // zoom / pan like a TradingView chart: wheel zooms around the cursor, drag moves, double-click / Reset = full view
+  const plot = $("bbPlot");
+  $("bbReset").onclick = () => { B.view = null; drawBubbles(); };
+  plot.ondblclick = () => { B.view = null; drawBubbles(); };
+  plot.addEventListener("wheel", e => {
+    const Gm = B.geom; if (!Gm) return;
+    e.preventDefault();
+    const r = plot.getBoundingClientRect(), f = e.deltaY < 0 ? 0.85 : 1 / 0.85;
+    const fx = Math.min(1, Math.max(0, (e.clientX - r.left - Gm.L) / (Gm.W - Gm.L - Gm.R)));
+    const fy = Math.min(1, Math.max(0, (e.clientY - r.top - Gm.T) / (Gm.H - Gm.T - Gm.Bm)));
+    const dx = Gm.x0 + fx * (Gm.x1 - Gm.x0), dy = Gm.y1 - fy * (Gm.y1 - Gm.y0);
+    B.view = [dx - (dx - Gm.x0) * f, dx + (Gm.x1 - dx) * f, dy - (dy - Gm.y0) * f, dy + (Gm.y1 - dy) * f];
+    drawBubbles();
+  }, {passive: false});
+  plot.onmousedown = e => {
+    if (e.button !== 0 || !B.geom) return;
+    e.preventDefault();
+    const Gm = B.geom, st = [e.clientX, e.clientY], v0 = [Gm.x0, Gm.x1, Gm.y0, Gm.y1];
+    let moved = false;
+    plot.classList.add("drag");
+    const mv = ev => {
+      const mx = ev.clientX - st[0], my = ev.clientY - st[1];
+      if (!moved && Math.abs(mx) + Math.abs(my) < 4) return;
+      moved = true;
+      const ddx = -mx / (Gm.W - Gm.L - Gm.R) * (v0[1] - v0[0]), ddy = my / (Gm.H - Gm.T - Gm.Bm) * (v0[3] - v0[2]);
+      B.view = [v0[0] + ddx, v0[1] + ddx, v0[2] + ddy, v0[3] + ddy];
+      drawBubbles();
+    };
+    const upH = () => {
+      window.removeEventListener("mousemove", mv); window.removeEventListener("mouseup", upH);
+      plot.classList.remove("drag");
+      if (moved) { B.dragged = true; setTimeout(() => { B.dragged = false; }, 0); }   // a drag is not a bubble click
+    };
+    window.addEventListener("mousemove", mv); window.addEventListener("mouseup", upH);
+  };
   $("bbDay").oninput = e => { B.idx = +e.target.value; drawBubbles(); };
   $("bbTrail").onchange = e => { B.trail = +e.target.value; keep("bubTrail", B.trail); drawBubbles(); };
   $("bbPlay").onclick = () => {
@@ -1177,11 +1214,16 @@ function drawBubbles() {
   let [x0, x1] = [q(xs, 0.01), q(xs, 0.99)], [y0, y1] = [q(ys, 0.01), q(ys, 0.99)];   // trim wild 1% so one outlier can't squash the rest
   const px = (x1 - x0) * 0.08 || 0.01, py = (y1 - y0) * 0.08 || 0.01;
   x0 = Math.min(x0 - px, -px); x1 = Math.max(x1 + px, px); y0 = Math.min(y0 - py, -py); y1 = Math.max(y1 + py, py);
+  const zoomed = !!B.view;
+  if (zoomed) [x0, x1, y0, y1] = B.view;
   const W = Math.max(400, plot.clientWidth), H = Math.max(300, plot.clientHeight), L = 56, R = 16, T = 14, Bm = 34;
-  const sx = x => L + (Math.min(Math.max(x, x0), x1) - x0) / (x1 - x0) * (W - L - R);
-  const sy = y => T + (y1 - Math.min(Math.max(y, y0), y1)) / (y1 - y0) * (H - T - Bm);
-  const X0 = sx(0), Y0 = sy(0);
-  let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="inherit">`;
+  B.geom = {L, R, T, Bm, W, H, x0, x1, y0, y1};
+  // full view: a rare outlier past the trimmed range sits on the edge; zoomed: true positions, clipped to the plot
+  const sx = x => L + ((zoomed ? x : Math.min(Math.max(x, x0), x1)) - x0) / (x1 - x0) * (W - L - R);
+  const sy = y => T + (y1 - (zoomed ? y : Math.min(Math.max(y, y0), y1))) / (y1 - y0) * (H - T - Bm);
+  const X0 = Math.min(Math.max(sx(0), L), W - R), Y0 = Math.min(Math.max(sy(0), T), H - Bm);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="inherit">` +
+    `<defs><clipPath id="bbClip"><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - Bm}"/></clipPath></defs>`;
   // quadrants
   svg += `<rect x="${X0}" y="${T}" width="${W - R - X0}" height="${Y0 - T}" fill="#e8f5e9"/>` +
          `<rect x="${X0}" y="${Y0}" width="${W - R - X0}" height="${H - Bm - Y0}" fill="#fff8e1"/>` +
@@ -1194,7 +1236,9 @@ function drawBubbles() {
   const ticks = (a, b) => { const st = [0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5].find(s => (b - a) / s <= 8) || 1; const out = []; for (let v = Math.ceil(a / st) * st; v <= b + 1e-9; v += st) out.push(+v.toFixed(4)); return out; };
   for (const v of ticks(x0, x1)) svg += `<line x1="${sx(v)}" x2="${sx(v)}" y1="${T}" y2="${H - Bm}" stroke="#000" stroke-opacity=".05"/><text x="${sx(v)}" y="${H - Bm + 14}" font-size="10" fill="#787b86" text-anchor="middle">${bpct(v)}</text>`;
   for (const v of ticks(y0, y1)) svg += `<line x1="${L}" x2="${W - R}" y1="${sy(v)}" y2="${sy(v)}" stroke="#000" stroke-opacity=".05"/><text x="${L - 6}" y="${sy(v) + 3}" font-size="10" fill="#787b86" text-anchor="end">${bpct(v)}</text>`;
-  svg += `<line x1="${X0}" x2="${X0}" y1="${T}" y2="${H - Bm}" stroke="#787b86"/><line x1="${L}" x2="${W - R}" y1="${Y0}" y2="${Y0}" stroke="#787b86"/>`;
+  if (sx(0) >= L && sx(0) <= W - R) svg += `<line x1="${X0}" x2="${X0}" y1="${T}" y2="${H - Bm}" stroke="#787b86"/>`;
+  if (sy(0) >= T && sy(0) <= H - Bm) svg += `<line x1="${L}" x2="${W - R}" y1="${Y0}" y2="${Y0}" stroke="#787b86"/>`;
+  svg += `<g clip-path="url(#bbClip)">`;
   svg += `<text x="${(L + W - R) / 2}" y="${H - 4}" font-size="11" fill="#787b86" text-anchor="middle">1-month gain vs the median stock →</text>` +
          `<text transform="translate(12 ${(T + H - Bm) / 2}) rotate(-90)" font-size="11" fill="#787b86" text-anchor="middle">1-week gain vs the median stock →</text>`;
   // trails, then bubbles (small ones on top)
@@ -1217,13 +1261,14 @@ function drawBubbles() {
       `<circle class="b" cx="${x}" cy="${y}" r="${r}" fill="${c}" fill-opacity="${v.tg[i] ? .8 : .35}" stroke="${B.ind === gr.k ? "#2962ff" : "#fff"}" stroke-width="${B.ind === gr.k ? 3 : 1}"/>` +
       `<text x="${x + r + 3}" y="${y + 4}" font-size="11" fill="#131722">${gr.name.length > 28 ? gr.name.slice(0, 27) + "…" : gr.name}${v.tg[i] ? ` · ${v.tg[i]}` : ""}</text></g>`;
   }
-  plot.innerHTML = svg + `</svg>`;
+  plot.innerHTML = svg + `</g>` + (zoomed ? `<text x="${W - R - 6}" y="${H - Bm - 24}" font-size="11" fill="#2962ff" text-anchor="end">zoomed · double-click to reset</text>` : "") + `</svg>`;
   plot.querySelectorAll(".bub").forEach(el => el.onclick = () => bubClick(el.dataset.k));
   drawBubSide(G);
 }
 function bubClick(k) {
   const B = S.bub;
-  if (!B.level) { B.level = k; B.ind = null; B.members = null; if (S.bubTimer) { clearInterval(S.bubTimer); S.bubTimer = null; } renderBubbles(); return; }
+  if (B.dragged) return;
+  if (!B.level) { B.level = k; B.ind = null; B.members = null; B.view = null; if (S.bubTimer) { clearInterval(S.bubTimer); S.bubTimer = null; } renderBubbles(); return; }
   B.ind = k; loadBubMembers(k.split("|")[1]);
 }
 async function loadBubMembers(industry) {
