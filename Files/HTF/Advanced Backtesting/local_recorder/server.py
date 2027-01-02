@@ -570,6 +570,13 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/scr/fund":                          # SEC EDGAR fundamentals for the info box (2026-12-29)
             import sec_fundamentals
             return self._send(200, SD.clean(sec_fundamentals.view()))
+        if u.path == "/api/scr/flow":                          # Bubbles view: sector / industry flow, all stocks (2027-01-01)
+            import sector_flow
+            return self._send(200, SD.clean(sector_flow.flow(q.get("date") or SD.scan_dates()[-1], int(q.get("days") or 60))))
+        if u.path == "/api/scr/flow_members":                  # Bubbles drill-down: every stock in a sector / industry
+            import sector_flow
+            return self._send(200, SD.clean(sector_flow.members(q.get("date") or SD.scan_dates()[-1], q.get("sector"),
+                                                                q.get("industry") or None)))
         if u.path == "/api/scr/sheet_preview":                 # what "Upload to Google Sheet" would write (nothing sent)
             import sheet_upload
             return self._send(200, SD.clean(sheet_upload.build_rows()))
@@ -763,6 +770,8 @@ if __name__ == "__main__":
             try:
                 import sec_fundamentals
                 print(sec_fundamentals.refresh(verbose=False))
+                import sector_flow                          # SIC for new listings in the all-stock universe (Bubbles)
+                print(sector_flow.refresh_sectors(verbose=False))
             except BaseException as exc:  # noqa: BLE001  (sys.exit on a missing SEC contact must not kill the server)
                 print("SEC fundamentals skipped:", exc)
         threading.Thread(target=run, daemon=True).start()

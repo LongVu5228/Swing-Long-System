@@ -63,6 +63,37 @@
   body.pos #sortRev { display:none !important; }
   body.pos #gridSel, body.pos .toolbar .hint, body.pos #tagFilter, body.pos #sortSel { display:none !important; }   /* 2026-12-29: filters/sort are grid-only; the pager pages positions */
   body.pos .pager { margin-left:auto; }
+  /* ---- Bubbles view (2027-01-01): every liquid stock by sector, 1M vs 1W gain against the median stock */
+  body.bubv #gridSel, body.bubv #tfs, body.bubv #resetAll, body.bubv .legend, body.bubv .toolbar .hint, body.bubv .pager,
+  body.bubv #tagFilter, body.bubv #sortSel, body.bubv #sortRev { display:none !important; }
+  #grid.bubmode { display:flex !important; flex-direction:column; overflow:hidden; padding:8px; gap:6px; }
+  .bb-top { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .bb-top .crumb button { font:inherit; border:0; background:none; color:#2962ff; cursor:pointer; padding:0; }
+  .bb-top .crumb b { font-size:15px; }
+  .bb-top input[type=range] { width:260px; }
+  .bb-top .day { font-weight:700; min-width:86px; }
+  .bb-top .mk { color:var(--muted); font-size:12px; margin-left:auto; }
+  .bb-main { flex:1; display:flex; gap:8px; min-height:0; }
+  .bb-plot { flex:1; min-width:0; border:1px solid var(--line); border-radius:6px; position:relative; }
+  .bb-plot svg { width:100%; height:100%; display:block; }
+  .bb-plot .bub { cursor:pointer; } .bb-plot .bub:hover circle.b { stroke:#131722; stroke-width:2; }
+  .bb-plot .bub .tr { stroke-opacity:.28; } .bb-plot .bub .td { fill-opacity:.25; }
+  .bb-plot .bub:hover .tr, .bb-plot .bub.sel .tr { stroke-opacity:1; stroke-width:2.5; } .bb-plot .bub:hover .td, .bb-plot .bub.sel .td { fill-opacity:.9; }
+  .bb-side { width:360px; flex-shrink:0; border:1px solid var(--line); border-radius:6px; overflow:auto; font-size:12px; }
+  .bb-side table { width:100%; border-collapse:collapse; }
+  .bb-side th { position:sticky; top:0; background:#fff; text-align:right; padding:4px 6px; border-bottom:1px solid var(--line); font-weight:600; color:var(--muted); cursor:default; }
+  .bb-side th:first-child, .bb-side td:first-child { text-align:left; }
+  .bb-side td { padding:3px 6px; text-align:right; border-bottom:1px solid var(--soft); white-space:nowrap; }
+  .bb-side tr.rw { cursor:pointer; } .bb-side tr.rw:hover td { background:#f0f4ff; } .bb-side tr.on td { background:#e3ebff; }
+  .bb-side .nm { max-width:170px; overflow:hidden; text-overflow:ellipsis; display:inline-block; vertical-align:bottom; }
+  .bb-side .hd2 { padding:6px 8px; font-weight:600; border-bottom:1px solid var(--line); display:flex; gap:6px; align-items:center; }
+  .bb-side .hd2 button { margin-left:auto; font:inherit; font-size:11px; }
+  .bb-side .c-tg { background:#2962ff; color:#fff; border-radius:3px; padding:0 4px; font-size:10px; margin-left:3px; }
+  .bb-side .c-new { background:#e65100; color:#fff; border-radius:3px; padding:0 4px; font-size:10px; margin-left:3px; }
+  .bb-side a { color:var(--fg); font-weight:600; text-decoration:none; } .bb-side a:hover { color:#2962ff; }
+  .bb-side td.up { color:#089981; } .bb-side td.dn { color:#f23645; }
+  .bb-key { display:flex; gap:12px; color:var(--muted); font-size:11px; align-items:center; }
+  .bb-key i { display:inline-block; width:10px; height:10px; border-radius:50%; vertical-align:middle; margin-right:3px; }
   /* ---- Sectors view (2027-01-01): Today + Grads tickers in 20 sector squares */
   body.secv #gridSel, body.secv #tfs, body.secv #resetAll, body.secv .legend, body.secv .toolbar .hint, body.secv .pager { display:none !important; }
   #grid.secmode { display:block !important; overflow:auto; padding:8px; }
@@ -380,7 +411,7 @@ const SPECIAL = new Set(["armed", "drawn"]);     // not tied to Today / Graduate
 
 // view: today = on the list today | grads = on that list in the past ~3 months, not today | backlog = last on it more
 // than ~3 months ago (back to 2005, delisted names dropped). Once a ticker hits a scan it never leaves the screener.
-const VIEWS = [["both", "Today + Grads"], ["today", "Today"], ["grads", "Graduates (3M)"], ["backlog", "Backlog"], ["summary", "Summary"], ["positions", "Live positions"], ["sectors", "Sectors"]];
+const VIEWS = [["both", "Today + Grads"], ["today", "Today"], ["grads", "Graduates (3M)"], ["backlog", "Backlog"], ["summary", "Summary"], ["positions", "Live positions"], ["sectors", "Sectors"], ["bubbles", "Bubbles"]];
 const LISTVIEWS = ["today", "grads", "backlog"];      // the three real list sets (whereIs / "not here" jumps)
 const S = {dates: [], date: null, data: null, armed: null, tab: "1m_small", tf: "6M", grid: "4x2", page: 0, charts: [],
            cache: new Map(), view: "today", backlog: null, minis: [], panelSig: "", recent: [],
@@ -448,6 +479,7 @@ async function init() {
     S.ptf = t; keep("ptf", t); markPTF(); S.minis.forEach(h => h.setTF(t));
   });
   window.addEventListener("resize", () => { if (scrollMode()) $("grid").style.gridAutoRows = rowHeight() + "px"; });
+  window.addEventListener("resize", () => { if (S.view === "bubbles" && S.bub && S.bub.data) drawBubbles(); });
   $("pgPrev").onclick = () => { if (S.view === "positions") return posPage(-1); if (S.page > 0) { S.page--; render(); } };
   $("pgNext").onclick = () => { if (S.view === "positions") return posPage(1); if ((S.page + 1) * perPage() < items().length) { S.page++; render(); } };
   // a line drawn / edited here or in another tab -> refresh the "Recently drawn" list (re-render only if its tickers changed)
@@ -886,7 +918,8 @@ function renderTabs() {
                 both: "Today and Graduates together (a chip on each card says which)",
                 summary: "Per-day summary: who came onto Today, who graduated, who aged into the backlog, R1 touches",
                 positions: "Your open HTF positions and closed trades, read from the Google Sheet (Current Positions + History tabs)",
-                sectors: "Today + Grads tickers counted by sector (20 TradingView-style sectors from the SEC SIC code)"};
+                sectors: "Today + Grads tickers counted by sector (20 TradingView-style sectors from the SEC SIC code)",
+                bubbles: "Every liquid US stock, by sector: 1-month vs 1-week gain against the median stock, replayable day by day"};
   const seg = `<span class="seg">${VIEWS.map(([v, lab]) =>
       `<button data-v="${v}" class="${S.view === v ? "on" : ""}" title="${tips[v]}">${lab}</button>`).join("")}</span>` +
     '<span class="sep"></span>' +
@@ -897,7 +930,7 @@ function renderTabs() {
   // the 9 list tabs fold behind one toggle (remembered); folded, the toggle names the list you're on
   const tog = `<button class="lt${cur && !S.listsOpen ? " cur" : ""}" data-lt="1" title="${S.listsOpen ? "Hide" : "Show"} the 1M / 3M / 6M lists">` +
     (S.listsOpen ? "◂ Lists" : `Lists ▸${cur ? " " + cur.label + `<span class="n">${S.data && (S.view !== "backlog" || S.backlog) ? n(cur.key) : ""}</span>` : ""}`) + `</button>`;
-  $("tabs").innerHTML = seg + (S.view === "summary" || S.view === "positions" || S.view === "sectors" ? "" :         // summary / positions: no list tabs
+  $("tabs").innerHTML = seg + (S.view === "summary" || S.view === "positions" || S.view === "sectors" || S.view === "bubbles" ? "" :         // summary / positions: no list tabs
     tabBtn(TABS[0]) + '<span class="sep"></span>' + tog + (S.listsOpen ? lists.map(tabBtn).join("") : ""));
   $("tabs").onclick = async e => {
     const b = e.target.closest("button"); if (!b) return;
@@ -1080,6 +1113,162 @@ function renderSectors() {
   g.querySelectorAll(".sx-hd").forEach(h => h.onclick = () => { if (by.get(h.dataset.s).length) go(h.dataset.s, null); });
   g.querySelectorAll(".sx-t").forEach(b => b.onclick = e => { e.stopPropagation(); go(null, b.dataset.t); });
 }
+// ---------------- Bubbles view (2027-01-01): every liquid US stock by sector (sector_flow.py)
+// x = median 1-month gain minus the median stock's, y = the same for 1 week; size = tickers on Today + Grads that day;
+// color = fresh entries in the last 5 scan days. Trail = the last N days. Click a sector -> its industries -> its stocks.
+const BUB_DAYS = 60;
+const bpct = v => v == null ? "–" : (v >= 0 ? "+" : "") + (v * 100).toFixed(1) + "%";
+const bubColor = n => !n ? "#90a4ae" : n === 1 ? "#ffb74d" : n <= 3 ? "#fb8c00" : "#e65100";
+async function renderBubbles() {
+  const g = $("grid");
+  $("pgInfo").textContent = "";
+  (S.sumCharts || []).forEach(h => h.chart.remove()); S.sumCharts = [];
+  const B = S.bub = S.bub || {level: null, ind: null, trail: +load("bubTrail", "5")};
+  if (!B.data || B.key !== S.date) {
+    g.innerHTML = `<div class="empty" style="padding:20px">Measuring every stock by sector up to ${S.date} … (first load ~20 s)</div>`;
+    let d; try { d = await getJSON(`/api/scr/flow?date=${S.date}&days=${BUB_DAYS}`); }
+    catch (e) { g.innerHTML = `<div class="empty" style="padding:20px">Could not load the sector flow: ${e.message}</div>`; return; }
+    if (S.view !== "bubbles") return;
+    B.data = d; B.key = S.date; B.idx = d.dates.length - 1; B.members = null;
+  }
+  const d = B.data, D = d.dates;
+  g.innerHTML = `<div class="bb-top">
+      <span class="crumb">${B.level ? `<button data-up="1">All sectors</button> › <b>${B.level}</b>` : `<b>All sectors</b>`}</span>
+      <button id="bbPlay" title="Replay the last ${D.length} sessions">▶</button>
+      <input type="range" id="bbDay" min="0" max="${D.length - 1}" value="${B.idx}">
+      <span class="day" id="bbDayLab"></span>
+      <label class="muted">trail <select id="bbTrail">${[0, 5, 10, 20].map(n => `<option${n === B.trail ? " selected" : ""}>${n}</option>`).join("")}</select> days</label>
+      <span class="bb-key"><span>size = on your Today + Grads</span>
+        <span><i style="background:#90a4ae"></i>no new</span><span><i style="background:#ffb74d"></i>1 new</span>
+        <span><i style="background:#fb8c00"></i>2–3</span><span><i style="background:#e65100"></i>4+ new breakouts (5 days)</span></span>
+      <span class="mk" id="bbMk"></span></div>
+    <div class="bb-main"><div class="bb-plot" id="bbPlot"></div><div class="bb-side" id="bbSide"></div></div>`;
+  const up = g.querySelector("[data-up]");
+  if (up) up.onclick = () => { B.level = null; B.ind = null; B.members = null; renderBubbles(); };
+  $("bbDay").oninput = e => { B.idx = +e.target.value; drawBubbles(); };
+  $("bbTrail").onchange = e => { B.trail = +e.target.value; keep("bubTrail", B.trail); drawBubbles(); };
+  $("bbPlay").onclick = () => {
+    if (S.bubTimer) { clearInterval(S.bubTimer); S.bubTimer = null; $("bbPlay").textContent = "▶"; return; }
+    if (B.idx >= D.length - 1) B.idx = Math.max(0, D.length - 21);       // replay the last ~month
+    $("bbPlay").textContent = "❚❚";
+    S.bubTimer = setInterval(() => {
+      if (S.view !== "bubbles" || !$("bbDay")) { clearInterval(S.bubTimer); S.bubTimer = null; return; }
+      B.idx++; $("bbDay").value = B.idx; drawBubbles();
+      if (B.idx >= D.length - 1) { clearInterval(S.bubTimer); S.bubTimer = null; $("bbPlay").textContent = "▶"; }
+    }, 300);
+  };
+  drawBubbles();
+}
+function bubGroups() {
+  const B = S.bub, d = B.data;
+  if (!B.level) return Object.entries(d.sectors).map(([k, v]) => ({k, name: k, v}));
+  return Object.entries(d.industries).filter(([k]) => k.startsWith(B.level + "|")).map(([k, v]) => ({k, name: k.split("|")[1].replace(/^Services-/, ""), v}));
+}
+function drawBubbles() {
+  const B = S.bub, d = B.data, D = d.dates, i = B.idx, plot = $("bbPlot");
+  if (!plot) return;
+  $("bbDayLab").textContent = D[i];
+  $("bbMk").textContent = `median stock: 1M ${bpct(d.market.m1[i])} · 1W ${bpct(d.market.w1[i])} · ${d.market.n[i].toLocaleString()} stocks`;
+  const G = bubGroups();
+  // fixed axes over the whole replay (so movement means movement), always including the market (0, 0)
+  let xs = [0], ys = [0];
+  for (const gr of G) for (let j = 0; j < D.length; j++) { if (gr.v.m1[j] != null) xs.push(gr.v.m1[j]); if (gr.v.w1[j] != null) ys.push(gr.v.w1[j]); }
+  const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(p * (s.length - 1))]; };
+  let [x0, x1] = [q(xs, 0.01), q(xs, 0.99)], [y0, y1] = [q(ys, 0.01), q(ys, 0.99)];   // trim wild 1% so one outlier can't squash the rest
+  const px = (x1 - x0) * 0.08 || 0.01, py = (y1 - y0) * 0.08 || 0.01;
+  x0 = Math.min(x0 - px, -px); x1 = Math.max(x1 + px, px); y0 = Math.min(y0 - py, -py); y1 = Math.max(y1 + py, py);
+  const W = Math.max(400, plot.clientWidth), H = Math.max(300, plot.clientHeight), L = 56, R = 16, T = 14, Bm = 34;
+  const sx = x => L + (Math.min(Math.max(x, x0), x1) - x0) / (x1 - x0) * (W - L - R);
+  const sy = y => T + (y1 - Math.min(Math.max(y, y0), y1)) / (y1 - y0) * (H - T - Bm);
+  const X0 = sx(0), Y0 = sy(0);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="inherit">`;
+  // quadrants
+  svg += `<rect x="${X0}" y="${T}" width="${W - R - X0}" height="${Y0 - T}" fill="#e8f5e9"/>` +
+         `<rect x="${X0}" y="${Y0}" width="${W - R - X0}" height="${H - Bm - Y0}" fill="#fff8e1"/>` +
+         `<rect x="${L}" y="${Y0}" width="${X0 - L}" height="${H - Bm - Y0}" fill="#fdecea"/>` +
+         `<rect x="${L}" y="${T}" width="${X0 - L}" height="${Y0 - T}" fill="#e8eefc"/>`;
+  const ql = (x, y, t, anchor) => `<text x="${x}" y="${y}" font-size="13" font-weight="700" fill="#90a4ae" text-anchor="${anchor}">${t}</text>`;
+  svg += ql(W - R - 8, T + 18, "LEADING", "end") + ql(W - R - 8, H - Bm - 8, "FADING", "end") +
+         ql(L + 8, H - Bm - 8, "LAGGING", "start") + ql(L + 8, T + 18, "EMERGING", "start");
+  // grid ticks
+  const ticks = (a, b) => { const st = [0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5].find(s => (b - a) / s <= 8) || 1; const out = []; for (let v = Math.ceil(a / st) * st; v <= b + 1e-9; v += st) out.push(+v.toFixed(4)); return out; };
+  for (const v of ticks(x0, x1)) svg += `<line x1="${sx(v)}" x2="${sx(v)}" y1="${T}" y2="${H - Bm}" stroke="#000" stroke-opacity=".05"/><text x="${sx(v)}" y="${H - Bm + 14}" font-size="10" fill="#787b86" text-anchor="middle">${bpct(v)}</text>`;
+  for (const v of ticks(y0, y1)) svg += `<line x1="${L}" x2="${W - R}" y1="${sy(v)}" y2="${sy(v)}" stroke="#000" stroke-opacity=".05"/><text x="${L - 6}" y="${sy(v) + 3}" font-size="10" fill="#787b86" text-anchor="end">${bpct(v)}</text>`;
+  svg += `<line x1="${X0}" x2="${X0}" y1="${T}" y2="${H - Bm}" stroke="#787b86"/><line x1="${L}" x2="${W - R}" y1="${Y0}" y2="${Y0}" stroke="#787b86"/>`;
+  svg += `<text x="${(L + W - R) / 2}" y="${H - 4}" font-size="11" fill="#787b86" text-anchor="middle">1-month gain vs the median stock →</text>` +
+         `<text transform="translate(12 ${(T + H - Bm) / 2}) rotate(-90)" font-size="11" fill="#787b86" text-anchor="middle">1-week gain vs the median stock →</text>`;
+  // trails, then bubbles (small ones on top)
+  const rad = tg => tg ? Math.min(34, 7 + 4.2 * Math.sqrt(tg)) : 6;
+  const live = G.filter(gr => gr.v.m1[i] != null && gr.v.w1[i] != null && gr.v.n[i] >= 5);   // < 5 stocks = noise
+  const trailOf = gr => {          // faint; full strength while you hover the bubble (or it's the selected industry)
+    if (!B.trail) return "";
+    const pts = [];
+    for (let j = Math.max(0, i - B.trail); j <= i; j++) if (gr.v.m1[j] != null && gr.v.w1[j] != null) pts.push([sx(gr.v.m1[j]), sy(gr.v.w1[j])]);
+    return pts.length < 2 ? "" : `<polyline class="tr" points="${pts.map(p => p.join(",")).join(" ")}" fill="none" stroke="${bubColor(gr.v.newn[i]) === "#90a4ae" ? "#546e7a" : bubColor(gr.v.newn[i])}" stroke-width="1.5"/>` +
+      pts.slice(0, -1).map(p => `<circle class="td" cx="${p[0]}" cy="${p[1]}" r="2.2" fill="#546e7a"/>`).join("");
+  };
+  live.sort((a, b) => (b.v.tg[i] || 0) - (a.v.tg[i] || 0));
+  for (const gr of live) {
+    const v = gr.v, x = sx(v.m1[i]), y = sy(v.w1[i]), r = rad(v.tg[i]), c = bubColor(v.newn[i]);
+    const tip = `${gr.name}\n1M ${bpct(v.m1raw[i])} (vs market ${bpct(v.m1[i])})\n1W ${bpct(v.w1raw[i])} (vs market ${bpct(v.w1[i])})\n` +
+      `${v.n[i]} stocks · ${v.up[i] == null ? "–" : Math.round(v.up[i] * 100) + "%"} up this week\n${v.tg[i]} on your Today + Grads · ${v.newn[i]} new breakouts (5 days)` +
+      (i === D.length - 1 && v.new.length ? `\nnew: ${v.new.join(", ")}` : "") + `\nclick: ${B.level ? "list its stocks" : "open its industries"}`;
+    svg += `<g class="bub${B.ind === gr.k ? " sel" : ""}" data-k="${gr.k.replace(/"/g, "&quot;")}"><title>${tip.replace(/</g, "&lt;")}</title>` + trailOf(gr) +
+      `<circle class="b" cx="${x}" cy="${y}" r="${r}" fill="${c}" fill-opacity="${v.tg[i] ? .8 : .35}" stroke="${B.ind === gr.k ? "#2962ff" : "#fff"}" stroke-width="${B.ind === gr.k ? 3 : 1}"/>` +
+      `<text x="${x + r + 3}" y="${y + 4}" font-size="11" fill="#131722">${gr.name.length > 28 ? gr.name.slice(0, 27) + "…" : gr.name}${v.tg[i] ? ` · ${v.tg[i]}` : ""}</text></g>`;
+  }
+  plot.innerHTML = svg + `</svg>`;
+  plot.querySelectorAll(".bub").forEach(el => el.onclick = () => bubClick(el.dataset.k));
+  drawBubSide(G);
+}
+function bubClick(k) {
+  const B = S.bub;
+  if (!B.level) { B.level = k; B.ind = null; B.members = null; if (S.bubTimer) { clearInterval(S.bubTimer); S.bubTimer = null; } renderBubbles(); return; }
+  B.ind = k; loadBubMembers(k.split("|")[1]);
+}
+async function loadBubMembers(industry) {
+  const B = S.bub, day = B.data.dates[B.idx];
+  B.members = {loading: true, industry, day}; drawBubSide(bubGroups());
+  try {
+    const m = await getJSON(`/api/scr/flow_members?date=${day}&sector=${encodeURIComponent(B.level)}` + (industry ? `&industry=${encodeURIComponent(industry)}` : ""));
+    if (B.members && B.members.industry === industry) { B.members = {...m, industry, day}; drawBubSide(bubGroups()); }
+  } catch (e) { B.members = {error: e.message, industry}; drawBubSide(bubGroups()); }
+}
+function drawBubSide(G) {
+  const B = S.bub, i = B.idx, side = $("bbSide");
+  if (!side) return;
+  const M = B.members;
+  if (M) {
+    const title = M.industry || B.level + " (whole sector)";
+    let h = `<div class="hd2">${title}<button data-back="1">← groups</button></div>`;
+    if (M.loading) h += `<div class="empty" style="padding:10px">Loading …</div>`;
+    else if (M.error) h += `<div class="empty" style="padding:10px">Error: ${M.error}</div>`;
+    else {
+      const on = M.rows.filter(r => r.tg).length;
+      h += `<div class="muted" style="padding:4px 8px">${M.rows.length} stocks on ${M.date} · ${on} on your Today + Grads · sorted by 1M</div>` +
+        `<table><tr><th>Ticker</th><th>1M</th><th>1W</th><th>Close</th></tr>` +
+        M.rows.map(r => `<tr><td><a href="/chart?t=${encodeURIComponent(r.t)}&asof=${M.date}&mode=${mode()}" target="_blank" rel="noopener">${r.t}</a>` +
+          `${r.tg ? '<span class="c-tg" title="On your Today + Grads">list</span>' : ""}${r.new ? '<span class="c-new" title="New breakout in the last 5 scan days">new</span>' : ""}` +
+          `${M.industry ? "" : `<br><span class="muted nm">${r.ind}</span>`}</td>` +
+          `<td class="${scls(r.m1)}">${bpct(r.m1)}</td><td class="${scls(r.w1)}">${bpct(r.w1)}</td><td>${r.close}</td></tr>`).join("") + `</table>`;
+    }
+    side.innerHTML = h;
+    side.querySelector("[data-back]").onclick = () => { B.members = null; B.ind = null; drawBubbles(); };
+    return;
+  }
+  const rows = G.filter(gr => gr.v.m1[i] != null && gr.v.n[i] >= 5).sort((a, b) => b.v.m1[i] - a.v.m1[i]);
+  side.innerHTML = `<div class="hd2">${B.level ? B.level + " · industries" : "Sectors"} on ${B.data.dates[i]}` +
+    (B.level ? `<button data-all="1" title="Every stock in ${B.level}">all stocks</button>` : "") + `</div>` +
+    `<table><tr><th>${B.level ? "Industry" : "Sector"}</th><th title="Median 1-month gain minus the median stock's">1M vs mkt</th>` +
+    `<th title="Median 1-week gain minus the median stock's">1W vs mkt</th><th title="Share of its stocks up this week">up</th>` +
+    `<th title="On your Today + Grads">list</th><th title="New breakouts, last 5 scan days">new</th></tr>` +
+    rows.map(gr => { const v = gr.v; return `<tr class="rw${B.ind === gr.k ? " on" : ""}" data-k="${gr.k.replace(/"/g, "&quot;")}" title="${v.n[i]} stocks">` +
+      `<td><span class="nm">${gr.name}</span></td><td class="${scls(v.m1[i])}">${bpct(v.m1[i])}</td><td class="${scls(v.w1[i])}">${bpct(v.w1[i])}</td>` +
+      `<td>${v.up[i] == null ? "–" : Math.round(v.up[i] * 100) + "%"}</td><td>${v.tg[i] || ""}</td><td>${v.newn[i] || ""}</td></tr>`; }).join("") + `</table>`;
+  side.querySelectorAll("tr.rw").forEach(tr => tr.onclick = () => bubClick(tr.dataset.k));
+  const all = side.querySelector("[data-all]");
+  if (all) all.onclick = () => { B.ind = null; loadBubMembers(null); };
+}
 // ---------------- Live positions view (2026-12-24): the HTF sheet's Current Positions + History tabs (positions.py)
 async function renderPositions(refresh = false) {
   const g = $("grid");
@@ -1196,6 +1385,10 @@ function render() {
   (S.posCharts || []).forEach(h => { h.detach && h.detach(); h.chart.remove(); }); S.posCharts = [];
   document.body.classList.toggle("secv", S.view === "sectors");
   $("grid").classList.toggle("secmode", S.view === "sectors");
+  document.body.classList.toggle("bubv", S.view === "bubbles");
+  $("grid").classList.toggle("bubmode", S.view === "bubbles");
+  if (S.view !== "bubbles" && S.bubTimer) { clearInterval(S.bubTimer); S.bubTimer = null; }
+  if (S.view === "bubbles") return renderBubbles();
   if (S.view === "summary") return renderSummary();
   if (S.view === "positions") return renderPositions();
   if (S.view === "sectors") return renderSectors();
