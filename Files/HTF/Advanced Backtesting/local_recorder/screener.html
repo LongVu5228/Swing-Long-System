@@ -1225,9 +1225,9 @@ async function bubSpy() {
   h.hl = h.chart.addHistogramSeries({priceScaleId: "hl", color: "rgba(41,98,255,0.16)", lastValueVisible: false, priceLineVisible: false});
   h.chart.priceScale("hl").applyOptions({scaleMargins: {top: 0, bottom: 0}, visible: false});
   S.bubSpyH = h;
-  // the replay window (first slider day -> last) fills the chart
-  const D = B.data.dates, bars = p.bars.map(b => b[0]), a = bars.indexOf(D[0]), z = bars.indexOf(D[D.length - 1]);
-  if (a >= 0 && z >= 0) h.chart.timeScale().setVisibleLogicalRange({from: a - 2, to: z + 3});
+  // ~5 months of daily bars with a little room after the last one (the zoom you picked, 2027-01-01)
+  const z = h.bars.length - 1;
+  h.chart.timeScale().setVisibleLogicalRange({from: z - 105, to: z + 7});
   bubSpyDay();
 }
 function bubSpyDay() {
@@ -1236,7 +1236,8 @@ function bubSpyDay() {
   const day = B.data.dates[Math.round(B.fidx ?? B.idx)];
   if (h.hlDay === day) return;
   h.hlDay = day;
-  h.hl.setData([{time: day, value: 1}]);
+  const bb = h.bars.find(x => x[0] === day);            // the day's column: green / red like its candle
+  h.hl.setData([{time: day, value: 1, color: bb && bb[4] < bb[1] ? "rgba(242,54,69,0.18)" : "rgba(8,153,129,0.18)"}]);
   h.candles.setMarkers([{time: day, position: "belowBar", color: "#2962ff", shape: "arrowUp", size: 0.7}]);
   const b = h.bars.find(x => x[0] === day), prev = h.bars[h.bars.findIndex(x => x[0] === day) - 1];
   const lab = $("bbSpyDay");
