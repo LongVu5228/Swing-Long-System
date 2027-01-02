@@ -1140,7 +1140,7 @@ async function renderBubbles() {
   $("pgInfo").textContent = "";
   (S.sumCharts || []).forEach(h => h.chart.remove()); S.sumCharts = [];
   const B = S.bub = S.bub || {level: null, ind: null, trail: +load("bubTrail", "5"), mode: load("bubMode", "bubbles"),
-                        sortCol: load("bubSort", "m1:-1").split(":")[0], sortDir: +load("bubSort", "m1:-1").split(":")[1]};
+                        sortCol: load("bubSort", "m1:-1").split(":")[0].replace(/^w2$/, "w1"), sortDir: +load("bubSort", "m1:-1").split(":")[1]};
   if (!B.data || B.key !== S.date) {
     g.innerHTML = `<div class="empty" style="padding:20px">Measuring every stock by sector up to ${S.date} … (first load ~20 s)</div>`;
     let d; try { d = await getJSON(`/api/scr/flow?date=${S.date}&days=${BUB_DAYS}`); }
@@ -1444,7 +1444,7 @@ function drawStripes(G, i) {
   };
 }
 // side table + Stripes order: click a column header to sort by it, again to flip (2027-01-01)
-const BUB_SORT = {name: ["Sector", gr => gr.name], m1: ["1M vs mkt", (gr, i) => gr.v.m1[i]], w2: ["2W vs mkt", (gr, i) => gr.v.w2[i]],
+const BUB_SORT = {name: ["Sector", gr => gr.name], w1: ["1W vs mkt", (gr, i) => gr.v.w1[i]], m1: ["1M vs mkt", (gr, i) => gr.v.m1[i]],
                   up: ["up", (gr, i) => gr.v.up[i]], tg: ["list", (gr, i) => gr.v.tg[i]], newn: ["new", (gr, i) => gr.v.newn[i]]};
 function bubSortRows(rows, i) {
   const B = S.bub, f = (BUB_SORT[B.sortCol] || BUB_SORT.m1)[1], dir = B.sortDir || -1;
@@ -1481,11 +1481,11 @@ function drawBubSide(G) {
     else {
       const on = M.rows.filter(r => r.tg).length;
       h += `<div class="muted" style="padding:4px 8px">${M.rows.length} stocks on ${M.date} · ${on} on your Today + Grads · sorted by 1M</div>` +
-        `<table><tr><th>Ticker</th><th>1M</th><th>1W</th><th>Close</th></tr>` +
+        `<table><tr><th>Ticker</th><th>1W</th><th>1M</th><th>Close</th></tr>` +
         M.rows.map(r => `<tr><td><a href="/chart?t=${encodeURIComponent(r.t)}&asof=${M.date}&mode=${mode()}" target="_blank" rel="noopener">${r.t}</a>` +
           `${r.tg ? '<span class="c-tg" title="On your Today + Grads">list</span>' : ""}${r.new ? '<span class="c-new" title="New breakout in the last 5 scan days">new</span>' : ""}` +
           `${M.industry ? "" : `<br><span class="muted nm">${r.ind}</span>`}</td>` +
-          `<td class="${scls(r.m1)}">${bpct(r.m1)}</td><td class="${scls(r.w1)}">${bpct(r.w1)}</td><td>${r.close}</td></tr>`).join("") + `</table>`;
+          `<td class="${scls(r.w1)}">${bpct(r.w1)}</td><td class="${scls(r.m1)}">${bpct(r.m1)}</td><td>${r.close}</td></tr>`).join("") + `</table>`;
     }
     side.innerHTML = h;
     side.querySelector("[data-back]").onclick = () => { B.members = null; B.ind = null; drawBubbles(); };
@@ -1496,11 +1496,11 @@ function drawBubSide(G) {
     return `<th class="sc${on ? " on" : ""}" data-sc="${k}" title="${tip} · click to sort, again to flip">${lab}${on ? (B.sortDir > 0 ? " ▲" : " ▼") : ""}</th>`; };
   side.innerHTML = `<div class="hd2">${B.level ? B.level + " · industries" : "Sectors"} on ${B.data.dates[i]}` +
     (B.level ? `<button data-all="1" title="Every stock in ${B.level}">all stocks</button>` : "") + `</div>` +
-    `<table><tr>${th("name", "Name")}${th("m1", "Median 1-month gain minus the median stock's (the trend)")}` +
-    `${th("w2", "Median 2-week gain minus the median stock's (what's hot lately)")}${th("up", "Share of its stocks up this week")}` +
+    `<table><tr>${th("name", "Name")}${th("w1", "Median 1-week gain minus the median stock's (what's hot right now)")}` +
+    `${th("m1", "Median 1-month gain minus the median stock's (the trend)")}${th("up", "Share of its stocks up this week")}` +
     `${th("tg", "On your Today + Grads")}${th("newn", "New on the scanner, last 5 scan days")}</tr>` +
     rows.map(gr => { const v = gr.v; return `<tr class="rw${B.ind === gr.k ? " on" : ""}" data-k="${gr.k.replace(/"/g, "&quot;")}" title="${v.n[i]} stocks">` +
-      `<td><span class="nm">${gr.name}</span></td><td class="${scls(v.m1[i])}">${bpct(v.m1[i])}</td><td class="${scls(v.w2[i])}">${bpct(v.w2[i])}</td>` +
+      `<td><span class="nm">${gr.name}</span></td><td class="${scls(v.w1[i])}">${bpct(v.w1[i])}</td><td class="${scls(v.m1[i])}">${bpct(v.m1[i])}</td>` +
       `<td>${v.up[i] == null ? "–" : Math.round(v.up[i] * 100) + "%"}</td><td>${v.tg[i] || ""}</td><td>${v.newn[i] || ""}</td></tr>`; }).join("") + `</table>`;
   side.querySelectorAll("tr.rw").forEach(tr => tr.onclick = () => bubClick(tr.dataset.k));
   side.querySelectorAll("th.sc").forEach(h => h.onclick = () => {
