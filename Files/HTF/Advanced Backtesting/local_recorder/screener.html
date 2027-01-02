@@ -78,13 +78,16 @@
   .bb-plot svg { width:100%; height:100%; display:block; user-select:none; }
   .bb-plot { cursor:grab; } .bb-plot.drag { cursor:grabbing; }
   .bb-plot .bub { cursor:pointer; } .bb-plot .bub:hover circle.b { stroke:#131722; stroke-width:2; }
-  .bb-plot .bub .tr { stroke-opacity:0; } .bb-plot .bub .td { fill-opacity:0; }   /* trails only on hover / selected */
+  /* trails: labelled bubbles faint + solid, the rest fainter + dotted; full strength on hover / selected */
+  .bb-plot .bub .tr.key { stroke-opacity:.38; } .bb-plot .bub .td.key { fill-opacity:.3; }
+  .bb-plot .bub .tr.minor { stroke-opacity:.22; stroke-dasharray:2 3; } .bb-plot .bub .td.minor { fill-opacity:0; }
+  .bb-plot .bub:hover .tr, .bb-plot .bub.sel .tr { stroke-dasharray:none; }
   .bb-plot .bub .lb.dim { display:none; } .bb-plot .bub:hover .lb.dim { display:inline; }
   .bb-top.stripes .bbonly, .bb-top.bubbles .stonly { display:none !important; }
   .bb-plot .cell { cursor:pointer; } .bb-plot .cell:hover { stroke:#131722; stroke-width:1; }
   .bb-plot .srow { cursor:pointer; } .bb-plot .srow:hover .snm, .bb-plot .srow.sel .snm { fill:#2962ff; text-decoration:underline; }
   .stonly.bb-key i { border-radius:2px; }
-  .bb-plot .bub:hover .tr, .bb-plot .bub.sel .tr { stroke-opacity:1; stroke-width:2.5; } .bb-plot .bub:hover .td, .bb-plot .bub.sel .td { fill-opacity:.9; }
+  .bb-plot .bub:hover .tr, .bb-plot .bub.sel .tr { stroke-opacity:1 !important; stroke-width:2.5; } .bb-plot .bub:hover .td, .bb-plot .bub.sel .td { fill-opacity:.9 !important; }
   .bb-side { width:360px; flex-shrink:0; border:1px solid var(--line); border-radius:6px; font-size:12px; display:flex; flex-direction:column; min-height:0; }
   #bbTbl { flex:1 1 auto; overflow:auto; min-height:0; }
   #bbSpyBox { flex:0 0 280px; border-top:1px solid var(--line); display:flex; flex-direction:column; }
@@ -1150,7 +1153,7 @@ async function renderBubbles() {
       <button id="bbPlay" title="Replay the last ${D.length} sessions">▶</button>
       <input type="range" id="bbDay" min="0" max="${D.length - 1}" value="${B.idx}">
       <span class="day" id="bbDayLab"></span>
-      <label class="muted bbonly" title="Shown when you hover a bubble">trail <select id="bbTrail">${[0, 5, 10, 20].map(n => `<option${n === B.trail ? " selected" : ""}>${n}</option>`).join("")}</select> days</label>
+      <label class="muted bbonly" title="Faint for labelled bubbles, dotted for the rest; hover a bubble for its full trail">trail <select id="bbTrail">${[0, 5, 10, 20].map(n => `<option${n === B.trail ? " selected" : ""}>${n}</option>`).join("")}</select> days</label>
       <span class="stonly bb-key"><span><i style="background:#089981"></i>stronger than the median stock (1M)</span><span><i style="background:#f23645"></i>weaker</span><span>· click a cell = that day · click a name = drill in</span></span>
       <span class="bb-key bbonly"><span>size = on your Today + Grads</span>
         <span><i style="background:#90a4ae"></i>no new</span><span><i style="background:#ffb74d"></i>1 new</span>
@@ -1330,8 +1333,9 @@ function drawBubbles(frame = false) {
     const pts = [];
     for (let j = Math.max(0, Math.ceil(fi - B.trail)); j <= Math.floor(fi); j++) if (gr.v.m1[j] != null && gr.v.w2[j] != null) pts.push([sx(gr.v.m1[j]), sy(gr.v.w2[j])]);
     if (fi % 1) pts.push([sx(bubAt(gr.v.m1, fi)), sy(bubAt(gr.v.w2, fi))]);      // mid-glide: the trail follows the bubble
-    return pts.length < 2 ? "" : `<polyline class="tr" points="${pts.map(p => p.join(",")).join(" ")}" fill="none" stroke="${bubColor(gr.v.newn[i]) === "#90a4ae" ? "#546e7a" : bubColor(gr.v.newn[i])}" stroke-width="1.5"/>` +
-      pts.slice(0, -1).map(p => `<circle class="td" cx="${p[0]}" cy="${p[1]}" r="2.2" fill="#546e7a"/>`).join("");
+    const key = named.has(gr.k);     // labelled bubbles: faint solid trail; the rest: fainter dotted (2027-01-01)
+    return pts.length < 2 ? "" : `<polyline class="tr ${key ? "key" : "minor"}" points="${pts.map(p => p.join(",")).join(" ")}" fill="none" stroke="${bubColor(gr.v.newn[i]) === "#90a4ae" ? "#546e7a" : bubColor(gr.v.newn[i])}" stroke-width="1.5"/>` +
+      pts.slice(0, -1).map(p => `<circle class="td ${key ? "key" : "minor"}" cx="${p[0]}" cy="${p[1]}" r="2.2" fill="#546e7a"/>`).join("");
   };
   live.sort((a, b) => (b.v.tg[i] || 0) - (a.v.tg[i] || 0));
   for (const gr of live) {
