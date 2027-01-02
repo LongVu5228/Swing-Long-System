@@ -1149,6 +1149,7 @@ async function renderBubbles() {
         <span><i style="background:#90a4ae"></i>no new</span><span><i style="background:#ffb74d"></i>1 new</span>
         <span><i style="background:#fb8c00"></i>2–3</span><span><i style="background:#e65100"></i>4+ new breakouts (5 days)</span></span>
       <button id="bbReset" title="Back to the full view (or double-click the chart)">Reset zoom</button>
+      <button id="bbPrev" title="Previous day">◀</button><button id="bbNext" title="Next day">▶</button>
       <span class="mk" id="bbMk"></span></div>
     <div class="bb-main"><div class="bb-plot" id="bbPlot"></div><div class="bb-side" id="bbSide"><div id="bbTbl"></div>
       <div id="bbSpyBox"><div class="spyhd"><b>SPY</b> daily · <span style="color:${COL.sma10}">SMA 10</span> · <span style="color:${COL.sma20}">SMA 20</span> ·
@@ -1191,6 +1192,9 @@ async function renderBubbles() {
     window.addEventListener("mousemove", mv); window.addEventListener("mouseup", upH);
   };
   $("bbDay").oninput = e => bubGo(+e.target.value);
+  const stepDay = k => { const t = Math.min(D.length - 1, Math.max(0, B.idx + k)); if (t !== B.idx) { $("bbDay").value = t; bubGo(t); } };
+  $("bbPrev").onclick = () => stepDay(-1);
+  $("bbNext").onclick = () => stepDay(1);
   $("bbTrail").onchange = e => { B.trail = +e.target.value; keep("bubTrail", B.trail); drawBubbles(); };
   $("bbPlay").onclick = () => {
     if (S.bubTimer) { clearInterval(S.bubTimer); S.bubTimer = null; $("bbPlay").textContent = "▶"; return; }
