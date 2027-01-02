@@ -80,7 +80,12 @@
   .bb-plot .bub { cursor:pointer; } .bb-plot .bub:hover circle.b { stroke:#131722; stroke-width:2; }
   .bb-plot .bub .tr { stroke-opacity:.28; } .bb-plot .bub .td { fill-opacity:.25; }
   .bb-plot .bub:hover .tr, .bb-plot .bub.sel .tr { stroke-opacity:1; stroke-width:2.5; } .bb-plot .bub:hover .td, .bb-plot .bub.sel .td { fill-opacity:.9; }
-  .bb-side { width:360px; flex-shrink:0; border:1px solid var(--line); border-radius:6px; overflow:auto; font-size:12px; }
+  .bb-side { width:360px; flex-shrink:0; border:1px solid var(--line); border-radius:6px; font-size:12px; display:flex; flex-direction:column; min-height:0; }
+  #bbTbl { flex:1 1 auto; overflow:auto; min-height:0; }
+  #bbSpyBox { flex:0 0 280px; border-top:1px solid var(--line); display:flex; flex-direction:column; }
+  #bbSpyBox .spyhd { padding:4px 8px; color:var(--muted); font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #bbSpyBox .spyhd .up { color:#089981; } #bbSpyBox .spyhd .dn { color:#f23645; }
+  #bbSpy { flex:1; min-height:0; position:relative; }
   .bb-side table { width:100%; border-collapse:collapse; }
   .bb-side th { position:sticky; top:0; background:#fff; text-align:right; padding:4px 6px; border-bottom:1px solid var(--line); font-weight:600; color:var(--muted); cursor:default; }
   .bb-side th:first-child, .bb-side td:first-child { text-align:left; }
@@ -1145,7 +1150,9 @@ async function renderBubbles() {
         <span><i style="background:#fb8c00"></i>2–3</span><span><i style="background:#e65100"></i>4+ new breakouts (5 days)</span></span>
       <button id="bbReset" title="Back to the full view (or double-click the chart)">Reset zoom</button>
       <span class="mk" id="bbMk"></span></div>
-    <div class="bb-main"><div class="bb-plot" id="bbPlot"></div><div class="bb-side" id="bbSide"></div></div>`;
+    <div class="bb-main"><div class="bb-plot" id="bbPlot"></div><div class="bb-side" id="bbSide"><div id="bbTbl"></div>
+      <div id="bbSpyBox"><div class="spyhd"><b>SPY</b> daily · <span style="color:${COL.sma10}">SMA 10</span> · <span style="color:${COL.sma20}">SMA 20</span> ·
+        <span style="color:#7e57c2">SMA 200</span><span id="bbSpyDay"></span></div><div id="bbSpy"></div></div></div></div>`;
   const up = g.querySelector("[data-up]");
   if (up) up.onclick = () => { B.level = null; B.ind = null; B.members = null; B.view = null; renderBubbles(); };
   // zoom / pan like a TradingView chart: wheel zooms around the cursor, drag moves, double-click / Reset = full view
@@ -1196,6 +1203,40 @@ async function renderBubbles() {
     }, 380);
   };
   drawBubbles();
+  bubSpy();
+}
+// SPY daily (SMA 10 / 20 / 200) under the table; the day on the slider is highlighted, so you can see what the index
+// did on the day a sector moved. 2027-01-01
+async function bubSpy() {
+  const B = S.bub, el = $("bbSpy");
+  if (!el) return;
+  if (S.bubSpyH) { try { S.bubSpyH.chart.remove(); } catch (e) {} S.bubSpyH = null; }
+  let p = S.cache.get("SPY");
+  try { if (!p) { p = await getJSONRetry(`/api/scr/bars?t=SPY&asof=${S.date}`); S.cache.set("SPY", p); } }
+  catch (e) { el.innerHTML = `<div class="empty">SPY bars unavailable</div>`; return; }
+  if (!el.isConnected || S.view !== "bubbles") return;
+  const h = buildChart(el, p, "3M", {small: true});
+  const s200 = h.chart.addLineSeries({color: "#7e57c2", lineWidth: 2, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false});
+  s200.setData(sma(p.bars, 200));
+  h.hl = h.chart.addHistogramSeries({priceScaleId: "hl", color: "rgba(41,98,255,0.16)", lastValueVisible: false, priceLineVisible: false});
+  h.chart.priceScale("hl").applyOptions({scaleMargins: {top: 0, bottom: 0}, visible: false});
+  S.bubSpyH = h;
+  // the replay window (first slider day -> last) fills the chart
+  const D = B.data.dates, bars = p.bars.map(b => b[0]), a = bars.indexOf(D[0]), z = bars.indexOf(D[D.length - 1]);
+  if (a >= 0 && z >= 0) h.chart.timeScale().setVisibleLogicalRange({from: a - 2, to: z + 3});
+  bubSpyDay();
+}
+function bubSpyDay() {
+  const h = S.bubSpyH, B = S.bub;
+  if (!h || !B || !B.data) return;
+  const day = B.data.dates[Math.round(B.fidx ?? B.idx)];
+  if (h.hlDay === day) return;
+  h.hlDay = day;
+  h.hl.setData([{time: day, value: 1}]);
+  h.candles.setMarkers([{time: day, position: "belowBar", color: "#2962ff", shape: "arrowUp", size: 0.7}]);
+  const b = h.bars.find(x => x[0] === day), prev = h.bars[h.bars.findIndex(x => x[0] === day) - 1];
+  const lab = $("bbSpyDay");
+  if (lab) lab.innerHTML = b ? ` · <b>${day}</b> close ${fmt.px(b[4])}` + (prev ? ` <span class="${b[4] >= prev[4] ? "up" : "dn"}">${bpct(b[4] / prev[4] - 1)}</span>` : "") : "";
 }
 function bubGroups() {
   const B = S.bub, d = B.data;
@@ -1286,6 +1327,7 @@ function drawBubbles(frame = false) {
   plot.innerHTML = svg + `</g>` + (zoomed ? `<text x="${W - R - 6}" y="${H - Bm - 24}" font-size="11" fill="#2962ff" text-anchor="end">zoomed · double-click to reset</text>` : "") + `</svg>`;
   plot.querySelectorAll(".bub").forEach(el => el.onclick = () => bubClick(el.dataset.k));
   if (!frame) drawBubSide(G);
+  bubSpyDay();
 }
 function bubClick(k) {
   const B = S.bub;
@@ -1302,7 +1344,7 @@ async function loadBubMembers(industry) {
   } catch (e) { B.members = {error: e.message, industry}; drawBubSide(bubGroups()); }
 }
 function drawBubSide(G) {
-  const B = S.bub, i = B.idx, side = $("bbSide");
+  const B = S.bub, i = B.idx, side = $("bbTbl");
   if (!side) return;
   const M = B.members;
   if (M) {
@@ -1455,6 +1497,7 @@ function render() {
   document.body.classList.toggle("bubv", S.view === "bubbles");
   $("grid").classList.toggle("bubmode", S.view === "bubbles");
   if (S.view !== "bubbles" && S.bubTimer) { clearInterval(S.bubTimer); S.bubTimer = null; }
+  if (S.view !== "bubbles" && S.bubSpyH) { try { S.bubSpyH.chart.remove(); } catch (e) {} S.bubSpyH = null; }
   if (S.view === "bubbles") return renderBubbles();
   if (S.view === "summary") return renderSummary();
   if (S.view === "positions") return renderPositions();
