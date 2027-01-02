@@ -78,7 +78,12 @@
   .bb-plot svg { width:100%; height:100%; display:block; user-select:none; }
   .bb-plot { cursor:grab; } .bb-plot.drag { cursor:grabbing; }
   .bb-plot .bub { cursor:pointer; } .bb-plot .bub:hover circle.b { stroke:#131722; stroke-width:2; }
-  .bb-plot .bub .tr { stroke-opacity:.28; } .bb-plot .bub .td { fill-opacity:.25; }
+  .bb-plot .bub .tr { stroke-opacity:0; } .bb-plot .bub .td { fill-opacity:0; }   /* trails only on hover / selected */
+  .bb-plot .bub .lb.dim { display:none; } .bb-plot .bub:hover .lb.dim { display:inline; }
+  .bb-top.stripes .bbonly, .bb-top.bubbles .stonly { display:none !important; }
+  .bb-plot .cell { cursor:pointer; } .bb-plot .cell:hover { stroke:#131722; stroke-width:1; }
+  .bb-plot .srow { cursor:pointer; } .bb-plot .srow:hover .snm, .bb-plot .srow.sel .snm { fill:#2962ff; text-decoration:underline; }
+  .stonly.bb-key i { border-radius:2px; }
   .bb-plot .bub:hover .tr, .bb-plot .bub.sel .tr { stroke-opacity:1; stroke-width:2.5; } .bb-plot .bub:hover .td, .bb-plot .bub.sel .td { fill-opacity:.9; }
   .bb-side { width:360px; flex-shrink:0; border:1px solid var(--line); border-radius:6px; font-size:12px; display:flex; flex-direction:column; min-height:0; }
   #bbTbl { flex:1 1 auto; overflow:auto; min-height:0; }
@@ -486,7 +491,7 @@ async function init() {
     S.ptf = t; keep("ptf", t); markPTF(); S.minis.forEach(h => h.setTF(t));
   });
   window.addEventListener("resize", () => { if (scrollMode()) $("grid").style.gridAutoRows = rowHeight() + "px"; });
-  window.addEventListener("resize", () => { if (S.view === "bubbles" && S.bub && S.bub.data) drawBubbles(); });
+  window.addEventListener("resize", () => { if (S.view === "bubbles" && S.bub && S.bub.data) { S.bub.stripeSig = null; drawBubbles(); } });
   $("pgPrev").onclick = () => { if (S.view === "positions") return posPage(-1); if (S.page > 0) { S.page--; render(); } };
   $("pgNext").onclick = () => { if (S.view === "positions") return posPage(1); if ((S.page + 1) * perPage() < items().length) { S.page++; render(); } };
   // a line drawn / edited here or in another tab -> refresh the "Recently drawn" list (re-render only if its tickers changed)
@@ -1130,7 +1135,7 @@ async function renderBubbles() {
   const g = $("grid");
   $("pgInfo").textContent = "";
   (S.sumCharts || []).forEach(h => h.chart.remove()); S.sumCharts = [];
-  const B = S.bub = S.bub || {level: null, ind: null, trail: +load("bubTrail", "5")};
+  const B = S.bub = S.bub || {level: null, ind: null, trail: +load("bubTrail", "5"), mode: load("bubMode", "bubbles")};
   if (!B.data || B.key !== S.date) {
     g.innerHTML = `<div class="empty" style="padding:20px">Measuring every stock by sector up to ${S.date} … (first load ~20 s)</div>`;
     let d; try { d = await getJSON(`/api/scr/flow?date=${S.date}&days=${BUB_DAYS}`); }
@@ -1139,29 +1144,32 @@ async function renderBubbles() {
     B.data = d; B.key = S.date; B.idx = d.dates.length - 1; B.members = null; B.fidx = null; cancelAnimationFrame(B.raf);
   }
   const d = B.data, D = d.dates;
-  g.innerHTML = `<div class="bb-top">
+  g.innerHTML = `<div class="bb-top ${B.mode}">
+      <span class="seg bb-mode"><button data-bm="bubbles" class="${B.mode === "bubbles" ? "on" : ""}" title="One day as a 2-D map (1M vs 2W)">Bubbles</button><button data-bm="stripes" class="${B.mode === "stripes" ? "on" : ""}" title="Every day at once: a row per sector, darker = stronger vs the market">Stripes</button></span>
       <span class="crumb">${B.level ? `<button data-up="1">All sectors</button> › <b>${B.level}</b>` : `<b>All sectors</b>`}</span>
       <button id="bbPlay" title="Replay the last ${D.length} sessions">▶</button>
       <input type="range" id="bbDay" min="0" max="${D.length - 1}" value="${B.idx}">
       <span class="day" id="bbDayLab"></span>
-      <label class="muted">trail <select id="bbTrail">${[0, 5, 10, 20].map(n => `<option${n === B.trail ? " selected" : ""}>${n}</option>`).join("")}</select> days</label>
-      <span class="bb-key"><span>size = on your Today + Grads</span>
+      <label class="muted bbonly" title="Shown when you hover a bubble">trail <select id="bbTrail">${[0, 5, 10, 20].map(n => `<option${n === B.trail ? " selected" : ""}>${n}</option>`).join("")}</select> days</label>
+      <span class="stonly bb-key"><span><i style="background:#089981"></i>stronger than the median stock (1M)</span><span><i style="background:#f23645"></i>weaker</span><span>· click a cell = that day · click a name = drill in</span></span>
+      <span class="bb-key bbonly"><span>size = on your Today + Grads</span>
         <span><i style="background:#90a4ae"></i>no new</span><span><i style="background:#ffb74d"></i>1 new</span>
         <span><i style="background:#fb8c00"></i>2–3</span><span><i style="background:#e65100"></i>4+ new breakouts (5 days)</span></span>
-      <button id="bbReset" title="Back to the full view (or double-click the chart)">Reset zoom</button>
+      <button id="bbReset" class="bbonly" title="Back to the full view (or double-click the chart)">Reset zoom</button>
       <button id="bbPrev" title="Previous day">◀</button><button id="bbNext" title="Next day">▶</button>
       <span class="mk" id="bbMk"></span></div>
     <div class="bb-main"><div class="bb-plot" id="bbPlot"></div><div class="bb-side" id="bbSide"><div id="bbTbl"></div>
       <div id="bbSpyBox"><div class="spyhd"><b>SPY</b> daily · <span style="color:${COL.sma10}">SMA 10</span> · <span style="color:${COL.sma20}">SMA 20</span> ·
         <span style="color:#7e57c2">SMA 200</span><span id="bbSpyDay"></span></div><div id="bbSpy"></div></div></div></div>`;
+  g.querySelectorAll("[data-bm]").forEach(b => b.onclick = () => { B.mode = b.dataset.bm; keep("bubMode", B.mode); B.stripeSig = null; renderBubbles(); });
   const up = g.querySelector("[data-up]");
   if (up) up.onclick = () => { B.level = null; B.ind = null; B.members = null; B.view = null; renderBubbles(); };
   // zoom / pan like a TradingView chart: wheel zooms around the cursor, drag moves, double-click / Reset = full view
   const plot = $("bbPlot");
   $("bbReset").onclick = () => { B.view = null; drawBubbles(); };
-  plot.ondblclick = () => { B.view = null; drawBubbles(); };
+  plot.ondblclick = () => { if (B.mode === "stripes") return; B.view = null; drawBubbles(); };
   plot.addEventListener("wheel", e => {
-    const Gm = B.geom; if (!Gm) return;
+    const Gm = B.geom; if (!Gm || B.mode === "stripes") return;
     e.preventDefault();
     const r = plot.getBoundingClientRect(), f = e.deltaY < 0 ? 0.85 : 1 / 0.85;
     const fx = Math.min(1, Math.max(0, (e.clientX - r.left - Gm.L) / (Gm.W - Gm.L - Gm.R)));
@@ -1171,7 +1179,7 @@ async function renderBubbles() {
     drawBubbles();
   }, {passive: false});
   plot.onmousedown = e => {
-    if (e.button !== 0 || !B.geom) return;
+    if (e.button !== 0 || !B.geom || B.mode === "stripes") return;
     e.preventDefault();
     const Gm = B.geom, st = [e.clientX, e.clientY], v0 = [Gm.x0, Gm.x1, Gm.y0, Gm.y1];
     let moved = false;
@@ -1225,6 +1233,7 @@ async function bubSpy() {
   h.hl = h.chart.addHistogramSeries({priceScaleId: "hl", color: "rgba(41,98,255,0.16)", lastValueVisible: false, priceLineVisible: false});
   h.chart.priceScale("hl").applyOptions({scaleMargins: {top: 0, bottom: 0}, visible: false});
   S.bubSpyH = h;
+  if (B.mode === "stripes") { B.stripeSig = null; drawBubbles(true); }
   // ~5 months of daily bars with a little room after the last one (the zoom you picked, 2027-01-01)
   const z = h.bars.length - 1;
   h.chart.timeScale().setVisibleLogicalRange({from: z - 105, to: z + 7});
@@ -1272,11 +1281,12 @@ function drawBubbles(frame = false) {
   const B = S.bub, d = B.data, D = d.dates, fi = B.fidx ?? B.idx, i = Math.round(fi), plot = $("bbPlot");
   if (!plot) return;
   $("bbDayLab").textContent = D[i];
-  $("bbMk").textContent = `median stock: 1M ${bpct(d.market.m1[i])} · 1W ${bpct(d.market.w1[i])} · ${d.market.n[i].toLocaleString()} stocks`;
+  $("bbMk").textContent = `median stock: 1M ${bpct(d.market.m1[i])} · 2W ${bpct(d.market.w2[i])} · ${d.market.n[i].toLocaleString()} stocks`;
   const G = bubGroups();
+  if (B.mode === "stripes") { drawStripes(G, i); if (!frame) drawBubSide(G); bubSpyDay(); return; }
   // fixed axes over the whole replay (so movement means movement), always including the market (0, 0)
   let xs = [0], ys = [0];
-  for (const gr of G) for (let j = 0; j < D.length; j++) { if (gr.v.m1[j] != null) xs.push(gr.v.m1[j]); if (gr.v.w1[j] != null) ys.push(gr.v.w1[j]); }
+  for (const gr of G) for (let j = 0; j < D.length; j++) { if (gr.v.m1[j] != null) xs.push(gr.v.m1[j]); if (gr.v.w2[j] != null) ys.push(gr.v.w2[j]); }
   const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(p * (s.length - 1))]; };
   let [x0, x1] = [q(xs, 0.01), q(xs, 0.99)], [y0, y1] = [q(ys, 0.01), q(ys, 0.99)];   // trim wild 1% so one outlier can't squash the rest
   const px = (x1 - x0) * 0.08 || 0.01, py = (y1 - y0) * 0.08 || 0.01;
@@ -1307,32 +1317,90 @@ function drawBubbles(frame = false) {
   if (sy(0) >= T && sy(0) <= H - Bm) svg += `<line x1="${L}" x2="${W - R}" y1="${Y0}" y2="${Y0}" stroke="#787b86"/>`;
   svg += `<g clip-path="url(#bbClip)">`;
   svg += `<text x="${(L + W - R) / 2}" y="${H - 4}" font-size="11" fill="#787b86" text-anchor="middle">1-month gain vs the median stock →</text>` +
-         `<text transform="translate(12 ${(T + H - Bm) / 2}) rotate(-90)" font-size="11" fill="#787b86" text-anchor="middle">1-week gain vs the median stock →</text>`;
+         `<text transform="translate(12 ${(T + H - Bm) / 2}) rotate(-90)" font-size="11" fill="#787b86" text-anchor="middle">2-week gain vs the median stock →</text>`;
   // trails, then bubbles (small ones on top)
-  const rad = tg => tg ? Math.min(34, 7 + 4.2 * Math.sqrt(tg)) : 6;
-  const live = G.filter(gr => bubAt(gr.v.m1, fi) != null && bubAt(gr.v.w1, fi) != null && gr.v.n[i] >= 5);   // < 5 stocks = noise
+  const rad = tg => tg >= 0.5 ? Math.min(34, 7 + 4.2 * Math.sqrt(tg)) : 5;
+  const live = G.filter(gr => bubAt(gr.v.m1, fi) != null && bubAt(gr.v.w2, fi) != null && gr.v.n[i] >= 5);   // < 5 stocks = noise
+  // labels only where it matters: the 5 with the most list tickers + the 2 strongest / weakest; the rest on hover
+  const byTg = live.filter(gr => gr.v.tg[i] > 0).sort((a, b) => b.v.tg[i] - a.v.tg[i]).slice(0, 5).map(gr => gr.k);
+  const byM1 = [...live].sort((a, b) => b.v.m1[i] - a.v.m1[i]).map(gr => gr.k);
+  const named = new Set([...byTg, ...byM1.slice(0, 2), ...byM1.slice(-2), B.ind]);
   const trailOf = gr => {          // faint; full strength while you hover the bubble (or it's the selected industry)
     if (!B.trail) return "";
     const pts = [];
-    for (let j = Math.max(0, Math.ceil(fi - B.trail)); j <= Math.floor(fi); j++) if (gr.v.m1[j] != null && gr.v.w1[j] != null) pts.push([sx(gr.v.m1[j]), sy(gr.v.w1[j])]);
-    if (fi % 1) pts.push([sx(bubAt(gr.v.m1, fi)), sy(bubAt(gr.v.w1, fi))]);      // mid-glide: the trail follows the bubble
+    for (let j = Math.max(0, Math.ceil(fi - B.trail)); j <= Math.floor(fi); j++) if (gr.v.m1[j] != null && gr.v.w2[j] != null) pts.push([sx(gr.v.m1[j]), sy(gr.v.w2[j])]);
+    if (fi % 1) pts.push([sx(bubAt(gr.v.m1, fi)), sy(bubAt(gr.v.w2, fi))]);      // mid-glide: the trail follows the bubble
     return pts.length < 2 ? "" : `<polyline class="tr" points="${pts.map(p => p.join(",")).join(" ")}" fill="none" stroke="${bubColor(gr.v.newn[i]) === "#90a4ae" ? "#546e7a" : bubColor(gr.v.newn[i])}" stroke-width="1.5"/>` +
       pts.slice(0, -1).map(p => `<circle class="td" cx="${p[0]}" cy="${p[1]}" r="2.2" fill="#546e7a"/>`).join("");
   };
   live.sort((a, b) => (b.v.tg[i] || 0) - (a.v.tg[i] || 0));
   for (const gr of live) {
-    const v = gr.v, x = sx(bubAt(v.m1, fi)), y = sy(bubAt(v.w1, fi)), r = rad(bubAt(v.tg, fi)), c = bubColor(v.newn[i]);
-    const tip = `${gr.name}\n1M ${bpct(v.m1raw[i])} (vs market ${bpct(v.m1[i])})\n1W ${bpct(v.w1raw[i])} (vs market ${bpct(v.w1[i])})\n` +
+    const v = gr.v, x = sx(bubAt(v.m1, fi)), y = sy(bubAt(v.w2, fi)), r = rad(bubAt(v.tg, fi)), c = v.tg[i] ? bubColor(v.newn[i]) : "#b0bec5";
+    const tip = `${gr.name}\n1M ${bpct(v.m1raw[i])} (vs market ${bpct(v.m1[i])})\n2W ${bpct(v.w2raw[i])} (vs market ${bpct(v.w2[i])})\n` +
       `${v.n[i]} stocks · ${v.up[i] == null ? "–" : Math.round(v.up[i] * 100) + "%"} up this week\n${v.tg[i]} on your Today + Grads · ${v.newn[i]} new breakouts (5 days)` +
       (i === D.length - 1 && v.new.length ? `\nnew: ${v.new.join(", ")}` : "") + `\nclick: ${B.level ? "list its stocks" : "open its industries"}`;
     svg += `<g class="bub${B.ind === gr.k ? " sel" : ""}" data-k="${gr.k.replace(/"/g, "&quot;")}"><title>${tip.replace(/</g, "&lt;")}</title>` + trailOf(gr) +
-      `<circle class="b" cx="${x}" cy="${y}" r="${r}" fill="${c}" fill-opacity="${v.tg[i] ? .8 : .35}" stroke="${B.ind === gr.k ? "#2962ff" : "#fff"}" stroke-width="${B.ind === gr.k ? 3 : 1}"/>` +
-      `<text x="${x + r + 3}" y="${y + 4}" font-size="11" fill="#131722">${gr.name.length > 28 ? gr.name.slice(0, 27) + "…" : gr.name}${v.tg[i] ? ` · ${v.tg[i]}` : ""}</text></g>`;
+      `<circle class="b" cx="${x}" cy="${y}" r="${r}" fill="${c}" fill-opacity="${v.tg[i] ? .8 : .45}" stroke="${B.ind === gr.k ? "#2962ff" : "#fff"}" stroke-width="${B.ind === gr.k ? 3 : 1}"/>` +
+      `<text class="lb${named.has(gr.k) ? "" : " dim"}" x="${x + r + 3}" y="${y + 4}" font-size="11" fill="#131722">${gr.name.length > 28 ? gr.name.slice(0, 27) + "…" : gr.name}${v.tg[i] ? ` · ${v.tg[i]}` : ""}</text></g>`;
   }
   plot.innerHTML = svg + `</g>` + (zoomed ? `<text x="${W - R - 6}" y="${H - Bm - 24}" font-size="11" fill="#2962ff" text-anchor="end">zoomed · double-click to reset</text>` : "") + `</svg>`;
   plot.querySelectorAll(".bub").forEach(el => el.onclick = () => bubClick(el.dataset.k));
   if (!frame) drawBubSide(G);
   bubSpyDay();
+}
+// Stripes (2027-01-01): a row per sector (or industry), a column per day; the cell = 1M gain vs the median stock that
+// day, green = stronger, red = weaker, darker = more. Rotation = dark patches moving from row to row. SPY's daily move on top.
+function drawStripes(G, i) {
+  const B = S.bub, D = B.data.dates, plot = $("bbPlot");
+  const rows = G.filter(gr => gr.v.n[i] >= 5 && gr.v.m1[i] != null).sort((a, b) => b.v.m1[i] - a.v.m1[i]);
+  const W = Math.max(400, plot.clientWidth), H = Math.max(300, plot.clientHeight);
+  const spy = S.cache.get("SPY");
+  const sig = [i, B.level, W, H, rows.length, !!spy, B.ind].join("|");
+  if (B.stripeSig === sig) return;
+  B.stripeSig = sig;
+  const labW = 200, valW = 60, top = 24, nr = rows.length + 1;
+  const rh = Math.max(12, Math.min(30, (H - top - 10) / (nr + 0.4))), cw = (W - labW - valW - 6) / D.length;
+  const all = rows.flatMap(gr => gr.v.m1.filter(x => x != null).map(Math.abs)).sort((a, b) => a - b);
+  const lim = Math.max(0.02, all[Math.floor(all.length * 0.95)] || 0.05);
+  const col = (v, L) => { if (v == null) return "#f5f5f5"; const t = Math.min(1, Math.abs(v) / L);
+    return v >= 0 ? `rgba(8,153,129,${(0.06 + 0.86 * t).toFixed(3)})` : `rgba(242,54,69,${(0.06 + 0.86 * t).toFixed(3)})`; };
+  const esc = x => String(x).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="inherit" style="cursor:default">`;
+  // date axis: a label about every 10 sessions
+  const every = Math.max(1, Math.round(60 / cw / 1.2));
+  for (let j = 0; j < D.length; j += Math.max(every, 8))
+    svg += `<text x="${labW + j * cw + cw / 2}" y="${top - 8}" font-size="10" fill="#787b86" text-anchor="middle">${D[j].slice(5)}</text>`;
+  // SPY row: that day's % move
+  let y = top;
+  const sp = spy ? new Map(spy.bars.map((b, k) => [b[0], k])) : null;
+  svg += `<text x="${labW - 8}" y="${y + rh * 0.68}" font-size="11" font-weight="700" fill="#131722" text-anchor="end">SPY (day)</text>`;
+  D.forEach((dd, j) => {
+    const k = sp ? sp.get(dd) : null, ch = k ? spy.bars[k][4] / spy.bars[k - 1][4] - 1 : null;
+    svg += `<rect class="cell" data-j="${j}" x="${labW + j * cw}" y="${y}" width="${cw + 0.4}" height="${rh - 2}" fill="${col(ch, 0.02)}"><title>SPY ${dd}: ${bpct(ch)}</title></rect>`;
+  });
+  if (sp) { const k = sp.get(D[i]); if (k) svg += `<text x="${labW + D.length * cw + 6}" y="${y + rh * 0.68}" font-size="11" fill="#131722">${bpct(spy.bars[k][4] / spy.bars[k - 1][4] - 1)}</text>`; }
+  y += rh + 4;
+  for (const gr of rows) {
+    const v = gr.v, nm = gr.name.length > 30 ? gr.name.slice(0, 29) + "…" : gr.name;
+    svg += `<g class="srow${B.ind === gr.k ? " sel" : ""}" data-k="${esc(gr.k)}"><text class="snm" x="${labW - 8}" y="${y + rh * 0.68}" font-size="11" fill="#131722" text-anchor="end">` +
+      `${esc(nm)}${v.tg[i] ? ` <tspan fill="#2962ff" font-weight="700">${v.tg[i]}</tspan>` : ""}<title>${esc(gr.name)} · click: ${B.level ? "list its stocks" : "open its industries"}</title></text></g>`;
+    D.forEach((dd, j) => {
+      svg += `<rect class="cell" data-j="${j}" x="${labW + j * cw}" y="${y}" width="${cw + 0.4}" height="${rh - 2}" fill="${col(v.m1[j], lim)}">` +
+        `<title>${esc(gr.name)} · ${dd}\n1M vs market ${bpct(v.m1[j])} (1M ${bpct(v.m1raw[j])})\n2W vs market ${bpct(v.w2[j])}\n${v.tg[j]} on your Today + Grads · ${v.newn[j]} new on the scanner (5 days)</title></rect>`;
+    });
+    svg += `<text x="${labW + D.length * cw + 6}" y="${y + rh * 0.68}" font-size="11" fill="${v.m1[i] >= 0 ? "#089981" : "#f23645"}">${bpct(v.m1[i])}</text>`;
+    y += rh;
+  }
+  // the selected day
+  svg += `<rect x="${labW + i * cw - 1}" y="${top - 3}" width="${cw + 2}" height="${y - top + 4}" fill="none" stroke="#2962ff" stroke-width="2" pointer-events="none"/>`;
+  plot.innerHTML = svg + `</svg>`;
+  const sv = plot.querySelector("svg");
+  sv.onclick = e => {
+    const c = e.target.closest(".cell");
+    if (c) { const j = +c.dataset.j; $("bbDay").value = j; bubGo(j); return; }
+    const r = e.target.closest(".srow");
+    if (r) bubClick(r.dataset.k);
+  };
 }
 function bubClick(k) {
   const B = S.bub;
@@ -1374,10 +1442,10 @@ function drawBubSide(G) {
   side.innerHTML = `<div class="hd2">${B.level ? B.level + " · industries" : "Sectors"} on ${B.data.dates[i]}` +
     (B.level ? `<button data-all="1" title="Every stock in ${B.level}">all stocks</button>` : "") + `</div>` +
     `<table><tr><th>${B.level ? "Industry" : "Sector"}</th><th title="Median 1-month gain minus the median stock's">1M vs mkt</th>` +
-    `<th title="Median 1-week gain minus the median stock's">1W vs mkt</th><th title="Share of its stocks up this week">up</th>` +
+    `<th title="Median 2-week gain minus the median stock's">2W vs mkt</th><th title="Share of its stocks up this week">up</th>` +
     `<th title="On your Today + Grads">list</th><th title="New breakouts, last 5 scan days">new</th></tr>` +
     rows.map(gr => { const v = gr.v; return `<tr class="rw${B.ind === gr.k ? " on" : ""}" data-k="${gr.k.replace(/"/g, "&quot;")}" title="${v.n[i]} stocks">` +
-      `<td><span class="nm">${gr.name}</span></td><td class="${scls(v.m1[i])}">${bpct(v.m1[i])}</td><td class="${scls(v.w1[i])}">${bpct(v.w1[i])}</td>` +
+      `<td><span class="nm">${gr.name}</span></td><td class="${scls(v.m1[i])}">${bpct(v.m1[i])}</td><td class="${scls(v.w2[i])}">${bpct(v.w2[i])}</td>` +
       `<td>${v.up[i] == null ? "–" : Math.round(v.up[i] * 100) + "%"}</td><td>${v.tg[i] || ""}</td><td>${v.newn[i] || ""}</td></tr>`; }).join("") + `</table>`;
   side.querySelectorAll("tr.rw").forEach(tr => tr.onclick = () => bubClick(tr.dataset.k));
   const all = side.querySelector("[data-all]");

@@ -31,7 +31,7 @@ DATA = os.path.join(SF.HTF, "backtest_data")
 STORE = os.path.join(DATA, "market_daily")
 SECTORS_FILE = os.path.join(SF.OUT_DIR, "sectors_all.json")
 MIN_PX, MIN_DV, MIN_IND = 1.0, 1e6, 5         # liquidity gate; industries need >= 5 stocks to get a bubble
-M1, W1, TG_SESSIONS, FRESH_LOOKBACK, FRESH_DAYS = 21, 5, 63, 20, 5
+M1, W1, W2, TG_SESSIONS, FRESH_LOOKBACK, FRESH_DAYS = 21, 5, 10, 63, 20, 5
 _LOCK = threading.Lock()
 
 
@@ -186,9 +186,10 @@ def _returns(c, v):
     bad = ((jump > 4) | (jump < 0.25)).astype(float)   # unadjusted (reverse) splits / broken penny data
     r1m = (c / c.shift(M1) - 1).where(bad.rolling(M1, min_periods=1).max() == 0)
     r1w = (c / c.shift(W1) - 1).where(bad.rolling(W1, min_periods=1).max() == 0)
+    r2w = (c / c.shift(W2) - 1).where(bad.rolling(W2, min_periods=1).max() == 0)
     dv = (c * v).rolling(20, min_periods=10).mean()
     live = (c >= MIN_PX) & (dv >= MIN_DV)
-    return r1m.where(live), r1w.where(live)
+    return r1m.where(live), r1w.where(live), r2w.where(live)
 
 
 def flow(day, days=60):
@@ -199,10 +200,10 @@ def flow(day, days=60):
     if key in _CACHE:
         return _CACHE[key]
     c, v, smap = _panel(day)
-    r1m, r1w = _returns(c, v)
+    r1m, r1w, r2w = _returns(c, v)
     dates = [pd.Timestamp(d).strftime("%Y-%m-%d") for d in c.index[-days:]]
-    r1m, r1w = r1m.iloc[-days:], r1w.iloc[-days:]
-    mk1, mkw = r1m.median(axis=1), r1w.median(axis=1)
+    r1m, r1w, r2w = r1m.iloc[-days:], r1w.iloc[-days:], r2w.iloc[-days:]
+    mk1, mkw, mk2 = r1m.median(axis=1), r1w.median(axis=1), r2w.median(axis=1)
     sec_of = pd.Series({t: smap[t][0] for t in c.columns})
     ind_of = pd.Series({t: smap[t][0] + "|" + smap[t][1] for t in c.columns})
 
@@ -227,7 +228,7 @@ def flow(day, days=60):
         out = {}
         for g in sorted(groups.dropna().unique()):
             cols = groups.index[groups == g]
-            a1, aw = r1m[cols], r1w[cols]
+            a1, aw, a2 = r1m[cols], r1w[cols], r2w[cols]
             n = a1.notna().sum(axis=1)
             if level == "ind" and n.iloc[-1] < MIN_IND:
                 continue
@@ -238,6 +239,8 @@ def flow(day, days=60):
                 "w1": [None if pd.isna(x) else round(float(x), 4) for x in (aw.median(axis=1) - mkw)],
                 "m1raw": [None if pd.isna(x) else round(float(x), 4) for x in a1.median(axis=1)],
                 "w1raw": [None if pd.isna(x) else round(float(x), 4) for x in aw.median(axis=1)],
+                "w2": [None if pd.isna(x) else round(float(x), 4) for x in (a2.median(axis=1) - mk2)],   # y axis (2027-01-01)
+                "w2raw": [None if pd.isna(x) else round(float(x), 4) for x in a2.median(axis=1)],
                 "up": [None if k == 0 else round(float(u) / k, 3) for u, k in zip((aw > 0).sum(axis=1), aw.notna().sum(axis=1))],
                 "n": [int(x) for x in n],
                 "tg": [sum(1 for t in tg[d] if gkey(t)) for d in dates],
@@ -247,6 +250,7 @@ def flow(day, days=60):
         return out
 
     res = {"dates": dates, "market": {"m1": [round(float(x), 4) for x in mk1], "w1": [round(float(x), 4) for x in mkw],
+                                      "w2": [round(float(x), 4) for x in mk2],
                                       "n": [int(x) for x in r1m.notna().sum(axis=1)]},
            "sectors": pack(sec_of, "sec"), "industries": pack(ind_of, "ind"),
            "params": {"min_px": MIN_PX, "min_dv": MIN_DV, "tg_sessions": TG_SESSIONS, "fresh_days": FRESH_DAYS,
@@ -261,7 +265,7 @@ def members(day, sector, industry=None):
     """Every stock in a sector (or one industry) on `day`: 1M / 1W return, on Today + Grads, fresh -- for the drill-down."""
     import screener_data as SD
     c, v, smap = _panel(day)
-    r1m, r1w = _returns(c, v)
+    r1m, r1w, _ = _returns(c, v)
     d = c.index[-1]
     ts = _today_sets(SD, day, TG_SESSIONS + FRESH_LOOKBACK + 5)
     sd = sorted(ts)
