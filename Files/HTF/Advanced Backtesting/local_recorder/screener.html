@@ -63,6 +63,26 @@
   body.pos #sortRev { display:none !important; }
   body.pos #gridSel, body.pos .toolbar .hint, body.pos #tagFilter, body.pos #sortSel { display:none !important; }   /* 2026-12-29: filters/sort are grid-only; the pager pages positions */
   body.pos .pager { margin-left:auto; }
+  /* ---- Sectors view (2027-01-01): Today + Grads tickers in 20 sector squares */
+  body.secv #gridSel, body.secv #tfs, body.secv #resetAll, body.secv .legend, body.secv .toolbar .hint, body.secv .pager { display:none !important; }
+  #grid.secmode { display:block !important; overflow:auto; padding:8px; }
+  .sx-top { display:flex; align-items:center; gap:12px; margin-bottom:8px; flex-wrap:wrap; }
+  .sx-top .seg button { padding:3px 10px; }
+  .sx-top .sx-key { margin-left:auto; font-size:12px; }
+  .sx-grid { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:8px; }
+  .sx-card { border:1px solid var(--line); border-radius:6px; padding:6px 8px; min-width:0; min-height:96px; display:flex; flex-direction:column; gap:4px; }
+  .sx-card.zero { opacity:.45; }
+  .sx-hd { display:flex; align-items:baseline; gap:6px; cursor:pointer; }
+  .sx-card.zero .sx-hd { cursor:default; }
+  .sx-hd .nm { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .sx-hd b { margin-left:auto; font-size:22px; line-height:1; }
+  .sx-card:not(.zero) .sx-hd:hover .nm { color:#2962ff; text-decoration:underline; }
+  .sx-bar { height:4px; background:var(--soft); border-radius:2px; } .sx-bar i { display:block; height:100%; background:#2962ff; border-radius:2px; }
+  .sx-sub { color:var(--muted); font-size:11px; }
+  .sx-tks { display:flex; flex-wrap:wrap; gap:3px; }
+  .sx-t { font:inherit; font-size:11px; font-weight:600; padding:1px 6px; border:1px solid var(--line); border-radius:4px; background:var(--chip); color:var(--fg); cursor:pointer; }
+  .sx-t.arm { border-color:#2962ff; } .sx-t i { font-style:normal; color:#2962ff; margin-left:2px; font-size:9px; }
+  .secf { background:#2962ff !important; color:#fff !important; border-color:#2962ff !important; border-radius:16px; }
   #grid.posmode { display:block !important; overflow:auto; padding:8px; }
   .ps-top { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
   .ps-top .sm-stat b { font-size:16px; }
@@ -360,11 +380,12 @@ const SPECIAL = new Set(["armed", "drawn"]);     // not tied to Today / Graduate
 
 // view: today = on the list today | grads = on that list in the past ~3 months, not today | backlog = last on it more
 // than ~3 months ago (back to 2005, delisted names dropped). Once a ticker hits a scan it never leaves the screener.
-const VIEWS = [["both", "Today + Grads"], ["today", "Today"], ["grads", "Graduates (3M)"], ["backlog", "Backlog"], ["summary", "Summary"], ["positions", "Live positions"]];
+const VIEWS = [["both", "Today + Grads"], ["today", "Today"], ["grads", "Graduates (3M)"], ["backlog", "Backlog"], ["summary", "Summary"], ["positions", "Live positions"], ["sectors", "Sectors"]];
 const LISTVIEWS = ["today", "grads", "backlog"];      // the three real list sets (whereIs / "not here" jumps)
 const S = {dates: [], date: null, data: null, armed: null, tab: "1m_small", tf: "6M", grid: "4x2", page: 0, charts: [],
            cache: new Map(), view: "today", backlog: null, minis: [], panelSig: "", recent: [],
-           tags: {vocab: ["UT", "DT", "N/A"], tickers: {}}, filter: new Set(), exclude: new Set(), tagMore: load("tagMore", "1") === "1", filterAll: load("filterAll", "0") === "1"};   // all tags shown in the filter bar by default
+           tags: {vocab: ["UT", "DT", "N/A"], tickers: {}}, filter: new Set(), exclude: new Set(), tagMore: load("tagMore", "1") === "1", filterAll: load("filterAll", "0") === "1",
+           secTop: load("secTop", "0") === "1", secF: null};   // all tags shown in the filter bar by default
 let PATTERNS = [], REDS = [];
 let COLLAPSED = new Set();
 try { COLLAPSED = new Set(JSON.parse(localStorage.getItem("scr.collapsed") || "[]")); } catch (e) {}
@@ -829,6 +850,7 @@ const WATCH = "Watch";      // 2026-12-08: blue + 👁 "on watch" mark; click th
 const isWatched = t => tagsOf(t).includes(WATCH);
 function items() {
   let r = itemsRaw().filter(x => passes(x.ticker));
+  if (S.view === "both" && S.secF) r = r.filter(x => secOf(x.ticker) === S.secF);   // clicked a square on the Sectors tab
   if (S.q) { const ex = r.filter(x => x.ticker === S.q); r = ex.length ? ex : r.filter(x => x.ticker.startsWith(S.q)); }
   r = sortBy(r, GRID_SORTS, S.sort);
   return r.filter(x => isWatched(x.ticker)).concat(r.filter(x => !isWatched(x.ticker)));   // watched first, any sort
@@ -863,20 +885,24 @@ function renderTabs() {
                 backlog: "Last on that list more than ~3 months ago (delisted names dropped)",
                 both: "Today and Graduates together (a chip on each card says which)",
                 summary: "Per-day summary: who came onto Today, who graduated, who aged into the backlog, R1 touches",
-                positions: "Your open HTF positions and closed trades, read from the Google Sheet (Current Positions + History tabs)"};
+                positions: "Your open HTF positions and closed trades, read from the Google Sheet (Current Positions + History tabs)",
+                sectors: "Today + Grads tickers counted by sector (20 TradingView-style sectors from the SEC SIC code)"};
   const seg = `<span class="seg">${VIEWS.map(([v, lab]) =>
       `<button data-v="${v}" class="${S.view === v ? "on" : ""}" title="${tips[v]}">${lab}</button>`).join("")}</span>` +
-    '<span class="sep"></span>';
+    '<span class="sep"></span>' +
+    (S.view === "both" && S.secF ? `<button class="secf" data-secx="1" title="Showing only this sector · click to show all">Sector: ${S.secF} ✕</button><span class="sep"></span>` : "");
   const tabBtn = t => `<button data-k="${t.key}" class="${t.key === S.tab ? "on" : ""}"${t.key === S.tab && t.key !== "all" ? ' title="Click again to go back to All"' : ""}>${t.label}` +
     `<span class="n">${S.data && (S.view !== "backlog" || S.backlog || SPECIAL.has(t.key)) ? n(t.key) : ""}</span></button>`;
   const lists = TABS.filter(t => t.key !== "all"), cur = lists.find(t => t.key === S.tab);
   // the 9 list tabs fold behind one toggle (remembered); folded, the toggle names the list you're on
   const tog = `<button class="lt${cur && !S.listsOpen ? " cur" : ""}" data-lt="1" title="${S.listsOpen ? "Hide" : "Show"} the 1M / 3M / 6M lists">` +
     (S.listsOpen ? "◂ Lists" : `Lists ▸${cur ? " " + cur.label + `<span class="n">${S.data && (S.view !== "backlog" || S.backlog) ? n(cur.key) : ""}</span>` : ""}`) + `</button>`;
-  $("tabs").innerHTML = seg + (S.view === "summary" || S.view === "positions" ? "" :          // summary / positions: no list tabs
+  $("tabs").innerHTML = seg + (S.view === "summary" || S.view === "positions" || S.view === "sectors" ? "" :         // summary / positions: no list tabs
     tabBtn(TABS[0]) + '<span class="sep"></span>' + tog + (S.listsOpen ? lists.map(tabBtn).join("") : ""));
   $("tabs").onclick = async e => {
     const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.secx) { S.secF = null; S.page = 0; renderTabs(); render(); return; }
+    if (b.dataset.v) S.secF = null;               // any view button drops the sector filter
     if (b.dataset.lt) { S.listsOpen = !S.listsOpen; keep("listsOpen", S.listsOpen ? "1" : "0"); renderTabs(); return; }
     if (b.dataset.v) {
       S.view = b.dataset.v; keep("view", S.view); if (SPECIAL.has(S.tab)) S.tab = "1m_small";
@@ -990,6 +1016,70 @@ document.addEventListener("click", e => {
     ex.textContent = open ? "Charts ▾" : "Charts ▸";
   }
 });
+// ---------------- Sectors view (2027-01-01): the Today + Grads tickers bucketed into the 20 sectors (SEC SIC -> sector)
+const SECTORS20 = ["Electronic Technology", "Technology Services", "Health Technology", "Health Services", "Finance",
+  "Retail Trade", "Consumer Services", "Consumer Durables", "Consumer Non-Durables", "Commercial Services",
+  "Producer Manufacturing", "Process Industries", "Industrial Services", "Distribution Services", "Transportation",
+  "Communications", "Utilities", "Energy Minerals", "Non-Energy Minerals", "Miscellaneous"];
+function secOf(t) {
+  const R = S.fund && S.fund.rows ? S.fund.rows : {}, F = R[t] || R[t.split(/[.^]/)[0]];
+  return F && F.sector || "Unknown";
+}
+function sectorRows() {          // exactly the Today + Grads "All" grid: tag filter, search, sort, watched first
+  const v = S.view; let L;
+  S.view = "both";
+  try {
+    L = listFor("all").filter(x => passes(x.ticker) && qMatch(x.ticker));
+    L = sortBy(L, GRID_SORTS, S.sort);
+  } finally { S.view = v; }
+  L = L.filter(x => isWatched(x.ticker)).concat(L.filter(x => !isWatched(x.ticker)));
+  return S.secTop ? L.slice(0, perPage()) : L;
+}
+function renderSectors() {
+  const g = $("grid");
+  (S.sumCharts || []).forEach(h => h.chart.remove()); S.sumCharts = [];
+  $("pgInfo").textContent = "";
+  if (!S.data || !S.fund) {
+    g.innerHTML = `<div class="empty" style="padding:20px">Loading sectors …</div>`;
+    setTimeout(() => { if (S.view === "sectors") render(); }, 800);
+    return;
+  }
+  const L = sectorRows(), by = new Map(SECTORS20.map(s => [s, []]));
+  for (const r of L) { const s = secOf(r.ticker); if (!by.has(s)) by.set(s, []); by.get(s).push(r); }
+  if (by.has("Unknown") && !by.get("Unknown").length) by.delete("Unknown");
+  const n = L.length, max = Math.max(1, ...[...by.values()].map(a => a.length));
+  const order = [...by.entries()].sort((a, b) => b[1].length - a[1].length || SECTORS20.indexOf(a[0]) - SECTORS20.indexOf(b[0]));
+  const armed = new Set(S.armed ? S.armed.active.map(a => a.ticker) : []);
+  const chip = r => {
+    const p = patternOf(r.ticker), st = p && SQ_PAT[p] ? ` style="${SQ_PAT[p]}"` : "", arm = armed.has(r.ticker);
+    const src = r.src === "today" ? "Today" : r.src === "bl" ? "Backlog, still armed" : "Graduate";
+    return `<button class="sx-t${arm ? " arm" : ""}" data-t="${r.ticker}"${st} title="${r.ticker}${p ? " · " + p : ""}${arm ? " · armed" : ""} · ${src}` +
+      ` · click to open it in Today + Grads">${r.ticker}${arm ? "<i>●</i>" : ""}</button>`;
+  };
+  const pp = perPage(), used = order.filter(e => e[1].length).length;
+  let html = `<div class="sx-top"><span><b>${n}</b> Today + Grads ticker${n === 1 ? "" : "s"}` +
+    `${S.secTop ? ` (the first ${pp} in the grid's current sort)` : ""} in <b>${used}</b> of 20 sectors</span>` +
+    `<span class="seg sx-mode"><button data-m="0" class="${S.secTop ? "" : "on"}" title="Every Today + Grads ticker">All</button>` +
+    `<button data-m="1" class="${S.secTop ? "on" : ""}" title="Only the first page of the Today + Grads grid (${pp} cards, current sort)">First page (${pp})</button></span>` +
+    (filterOn() || S.q ? `<span class="muted">tag filter / search applied</span>` : "") +
+    `<span class="muted sx-key">chip color = setup · ● = armed · click a sector to see its charts</span></div><div class="sx-grid">`;
+  for (const [s, a] of order) {
+    const td = a.filter(r => r.src === "today").length, bl = a.filter(r => r.src === "bl").length, gr = a.length - td - bl;
+    html += `<div class="sx-card${a.length ? "" : " zero"}"><div class="sx-hd" data-s="${s}" title="${a.length ? `Open Today + Grads showing only ${s}` : ""}">` +
+      `<span class="nm">${s}</span><b>${a.length}</b></div>` +
+      `<div class="sx-bar"><i style="width:${a.length / max * 100}%"></i></div>` +
+      `<div class="sx-sub">${a.length ? `${Math.round(a.length / n * 100)}% · ${td} today · ${gr} grad${bl ? ` · ${bl} BL` : ""}` : "none"}</div>` +
+      `<div class="sx-tks">${a.map(chip).join("")}</div></div>`;
+  }
+  g.innerHTML = html + `</div>`;
+  g.querySelectorAll(".sx-mode button").forEach(b => b.onclick = () => { S.secTop = b.dataset.m === "1"; keep("secTop", b.dataset.m); render(); });
+  const go = (sec, q) => {
+    S.view = "both"; keep("view", "both"); S.tab = "all"; keep("tab", "all"); S.secF = sec; S.page = 0;
+    if (q != null) setQ(q); else { renderTabs(); render(); }
+  };
+  g.querySelectorAll(".sx-hd").forEach(h => h.onclick = () => { if (by.get(h.dataset.s).length) go(h.dataset.s, null); });
+  g.querySelectorAll(".sx-t").forEach(b => b.onclick = e => { e.stopPropagation(); go(null, b.dataset.t); });
+}
 // ---------------- Live positions view (2026-12-24): the HTF sheet's Current Positions + History tabs (positions.py)
 async function renderPositions(refresh = false) {
   const g = $("grid");
@@ -1104,8 +1194,11 @@ function render() {
   document.body.classList.toggle("pos", S.view === "positions");
   $("grid").classList.toggle("posmode", S.view === "positions");
   (S.posCharts || []).forEach(h => { h.detach && h.detach(); h.chart.remove(); }); S.posCharts = [];
+  document.body.classList.toggle("secv", S.view === "sectors");
+  $("grid").classList.toggle("secmode", S.view === "sectors");
   if (S.view === "summary") return renderSummary();
   if (S.view === "positions") return renderPositions();
+  if (S.view === "sectors") return renderSectors();
   (S.sumCharts || []).forEach(h => h.chart.remove()); S.sumCharts = [];
   const [cols, rows] = S.grid.split("x").map(Number);
   const g = $("grid"), scroll = scrollMode();
