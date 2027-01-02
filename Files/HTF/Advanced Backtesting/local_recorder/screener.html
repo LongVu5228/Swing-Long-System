@@ -1257,6 +1257,41 @@ function bubSpyDay() {
   const lab = $("bbSpyDay");
   if (lab) lab.innerHTML = b ? ` · <b>${day}</b> close ${fmt.px(b[4])}` + (prev ? ` <span class="${b[4] >= prev[4] ? "up" : "dn"}">${bpct(b[4] / prev[4] - 1)}</span>` : "") : "";
 }
+// short bubble labels (user-approved 2027-01-01); full names stay in the tooltip, side table and stripes
+const SEC_SHORT = {"Electronic Technology": "Elec Tech", "Technology Services": "Tech Serv.", "Health Technology": "Health Tech",
+  "Health Services": "Health Serv.", "Finance": "Finance", "Retail Trade": "Retail", "Consumer Services": "Cons Serv.",
+  "Consumer Durables": "Cons Durables", "Consumer Non-Durables": "Cons Staples", "Commercial Services": "Comm Serv.",
+  "Producer Manufacturing": "Manufacturing", "Process Industries": "Process Ind", "Industrial Services": "Ind Serv.",
+  "Distribution Services": "Distribution", "Transportation": "Transport", "Communications": "Telecom", "Utilities": "Utilities",
+  "Energy Minerals": "Energy", "Non-Energy Minerals": "Metals & Mining", "Miscellaneous": "Misc"};
+const IND_NAME = {"Real Estate Investment Trusts": "REITs", "Crude Petroleum & Natural Gas": "Oil & Gas",
+  "Fire, Marine & Casualty Insurance": "P&C Insurance", "Commodity Contracts Brokers & Dealers": "Commodity Brokers",
+  "Security Brokers, Dealers & Flotation Companies": "Brokers & Dealers", "Retail-Eating Places": "Restaurants",
+  "Services-Computer Integrated Systems Design": "Systems Design", "Deep Sea Foreign Transportation Of Freight": "Ocean Freight",
+  "Biological Products, (No Diagnostic Substances)": "Biotech Products", "Surgical & Medical Instruments & Apparatus": "Surgical & Med Instr",
+  "Services-Computer Programming, Data Processing, Etc.": "Programming & Data", "Services-Computer Processing & Data Preparation": "Data Processing",
+  "In Vitro & In Vivo Diagnostic Substances": "Diagnostics", "Electromedical & Electrotherapeutic Apparatus": "Electromedical",
+  "Radiotelephone Communications": "Wireless", "Services-Medical Laboratories": "Medical Labs", "Motor Vehicle Parts & Accessories": "Auto Parts",
+  "Semiconductors & Related Devices": "Semis", "Miscellaneous Electrical Machinery, Equipment & Supplies": "Electrical Equip",
+  "Telephone Communications (No Radiotelephone)": "Telephone", "Insurance Agents, Brokers & Service": "Ins. Brokers",
+  "Savings Institution, Federally Chartered": "Savings Banks", "Savings Institution, Not Federally Chartered": "Savings Banks (state)",
+  "Electric & Other Services Combined": "Electric & Gas", "Motor Vehicles & Passenger Car Bodies": "Automakers",
+  "Retail-Catalog & Mail-Order Houses": "E-commerce", "Natural Gas Transmission": "Gas Pipelines"};
+const IND_SHORT = [[/^(Services|Retail|Wholesale)-/i, ""], [/\s*,?\s*\(.*?\)/g, ""], [/,\s*(Nec|Etc\.?)$/i, ""], [/\bNec\b/i, ""],
+  [/Prepackaged Software/i, "Software"], [/Pharmaceutical/i, "Pharma"], [/Preparations?/i, "Prep"], [/Semiconductors?/i, "Semis"],
+  [/Equipment/i, "Equip"], [/Instruments?/i, "Instr"], [/Computer/i, "Comp"], [/Manufacturing/i, "Mfg"], [/\s*&\s*Related\b/i, ""],
+  [/,?\s*Not Elsewhere Classified/i, ""], [/\bServices\b/i, "Serv."], [/Laboratory|Laboratories/i, "Lab"], [/Electronic/i, "Elec"],
+  [/Industries/i, "Ind"], [/Commercial Banks/i, "Banks"], [/\bAnd\b/g, "&"], [/\s+Ores\b/i, ""], [/Transportation/i, "Transport"],
+  [/Processing/i, "Proc"], [/Products/i, "Prod"], [/Medical/i, "Med"], [/Insurance/i, "Ins."], [/Systems/i, "Sys"], [/Miscellaneous/i, "Misc"], [/\s+/g, " "]];
+function bubShort(gr) {
+  if (!S.bub.level) return SEC_SHORT[gr.k] || gr.name;
+  const full = gr.k.split("|")[1].replace(/\s+/g, " ");
+  if (IND_NAME[full]) return IND_NAME[full];
+  let n = full;
+  for (const [re, to] of IND_SHORT) n = n.replace(re, to);
+  n = n.trim();
+  return n.length > 22 ? n.slice(0, 21) + "…" : n;
+}
 function bubGroups() {
   const B = S.bub, d = B.data;
   if (!B.level) return Object.entries(d.sectors).map(([k, v]) => ({k, name: k, v}));
@@ -1347,7 +1382,7 @@ function drawBubbles(frame = false) {
       (i === D.length - 1 && v.new.length ? `\nnew: ${v.new.join(", ")}` : "") + `\nclick: ${B.level ? "list its stocks" : "open its industries"}`;
     svg += `<g class="bub${B.ind === gr.k ? " sel" : ""}" data-k="${gr.k.replace(/"/g, "&quot;")}"><title>${tip.replace(/</g, "&lt;")}</title>` + trailOf(gr) +
       `<circle class="b" cx="${x}" cy="${y}" r="${r}" fill="${c}" fill-opacity="${v.tg[i] ? .8 : .45}" stroke="${B.ind === gr.k ? "#2962ff" : "#fff"}" stroke-width="${B.ind === gr.k ? 3 : 1}"/>` +
-      `<text class="lb${named.has(gr.k) ? "" : " dim"}" x="${x + r + 3}" y="${y + 4}" font-size="11" fill="#131722">${gr.name.length > 28 ? gr.name.slice(0, 27) + "…" : gr.name}${v.tg[i] ? ` · ${v.tg[i]}` : ""}</text></g>`;
+      `<text class="lb${named.has(gr.k) ? "" : " dim"}" x="${x + r + 3}" y="${y + 4}" font-size="11" fill="#131722">${bubShort(gr)}${v.tg[i] ? ` · ${v.tg[i]}` : ""}</text></g>`;
   }
   plot.innerHTML = svg + `</g>` + (zoomed ? `<text x="${W - R - 6}" y="${H - Bm - 24}" font-size="11" fill="#2962ff" text-anchor="end">zoomed · double-click to reset</text>` : "") + `</svg>`;
   plot.querySelectorAll(".bub").forEach(el => el.onclick = () => bubClick(el.dataset.k));
