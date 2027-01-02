@@ -1131,7 +1131,7 @@ async function renderBubbles() {
     let d; try { d = await getJSON(`/api/scr/flow?date=${S.date}&days=${BUB_DAYS}`); }
     catch (e) { g.innerHTML = `<div class="empty" style="padding:20px">Could not load the sector flow: ${e.message}</div>`; return; }
     if (S.view !== "bubbles") return;
-    B.data = d; B.key = S.date; B.idx = d.dates.length - 1; B.members = null;
+    B.data = d; B.key = S.date; B.idx = d.dates.length - 1; B.members = null; B.fidx = null; cancelAnimationFrame(B.raf);
   }
   const d = B.data, D = d.dates;
   g.innerHTML = `<div class="bb-top">
@@ -1183,7 +1183,7 @@ async function renderBubbles() {
     };
     window.addEventListener("mousemove", mv); window.addEventListener("mouseup", upH);
   };
-  $("bbDay").oninput = e => { B.idx = +e.target.value; drawBubbles(); };
+  $("bbDay").oninput = e => bubGo(+e.target.value);
   $("bbTrail").onchange = e => { B.trail = +e.target.value; keep("bubTrail", B.trail); drawBubbles(); };
   $("bbPlay").onclick = () => {
     if (S.bubTimer) { clearInterval(S.bubTimer); S.bubTimer = null; $("bbPlay").textContent = "▶"; return; }
@@ -1191,9 +1191,9 @@ async function renderBubbles() {
     $("bbPlay").textContent = "❚❚";
     S.bubTimer = setInterval(() => {
       if (S.view !== "bubbles" || !$("bbDay")) { clearInterval(S.bubTimer); S.bubTimer = null; return; }
-      B.idx++; $("bbDay").value = B.idx; drawBubbles();
+      $("bbDay").value = B.idx + 1; bubGo(B.idx + 1);
       if (B.idx >= D.length - 1) { clearInterval(S.bubTimer); S.bubTimer = null; $("bbPlay").textContent = "▶"; }
-    }, 300);
+    }, 380);
   };
   drawBubbles();
 }
@@ -1202,8 +1202,28 @@ function bubGroups() {
   if (!B.level) return Object.entries(d.sectors).map(([k, v]) => ({k, name: k, v}));
   return Object.entries(d.industries).filter(([k]) => k.startsWith(B.level + "|")).map(([k, v]) => ({k, name: k.split("|")[1].replace(/^Services-/, ""), v}));
 }
-function drawBubbles() {
-  const B = S.bub, d = B.data, D = d.dates, i = B.idx, plot = $("bbPlot");
+// Moving to another day glides the bubbles there (through the days in between) instead of jumping. 2027-01-01
+function bubGo(target) {
+  const B = S.bub, from = B.fidx ?? B.idx;
+  B.idx = target;
+  cancelAnimationFrame(B.raf);
+  const dist = Math.abs(target - from);
+  if (dist < 1e-6) { B.fidx = null; drawBubbles(); return; }
+  const dur = Math.min(800, 240 + 35 * dist), t0 = performance.now();
+  const step = now => {
+    const u = Math.min(1, (now - t0) / dur), e = u < .5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;   // ease in-out
+    B.fidx = from + (target - from) * e;
+    if (u < 1 && S.view === "bubbles" && $("bbPlot")) { drawBubbles(true); B.raf = requestAnimationFrame(step); }
+    else { B.fidx = null; drawBubbles(); }
+  };
+  B.raf = requestAnimationFrame(step);
+}
+const bubAt = (arr, f) => {          // value at a fractional day index (linear between the two days)
+  const a = Math.floor(f), b = Math.ceil(f), va = arr[a], vb = arr[b];
+  return va == null ? vb : vb == null ? va : va + (vb - va) * (f - a);
+};
+function drawBubbles(frame = false) {
+  const B = S.bub, d = B.data, D = d.dates, fi = B.fidx ?? B.idx, i = Math.round(fi), plot = $("bbPlot");
   if (!plot) return;
   $("bbDayLab").textContent = D[i];
   $("bbMk").textContent = `median stock: 1M ${bpct(d.market.m1[i])} · 1W ${bpct(d.market.w1[i])} · ${d.market.n[i].toLocaleString()} stocks`;
@@ -1244,17 +1264,18 @@ function drawBubbles() {
          `<text transform="translate(12 ${(T + H - Bm) / 2}) rotate(-90)" font-size="11" fill="#787b86" text-anchor="middle">1-week gain vs the median stock →</text>`;
   // trails, then bubbles (small ones on top)
   const rad = tg => tg ? Math.min(34, 7 + 4.2 * Math.sqrt(tg)) : 6;
-  const live = G.filter(gr => gr.v.m1[i] != null && gr.v.w1[i] != null && gr.v.n[i] >= 5);   // < 5 stocks = noise
+  const live = G.filter(gr => bubAt(gr.v.m1, fi) != null && bubAt(gr.v.w1, fi) != null && gr.v.n[i] >= 5);   // < 5 stocks = noise
   const trailOf = gr => {          // faint; full strength while you hover the bubble (or it's the selected industry)
     if (!B.trail) return "";
     const pts = [];
-    for (let j = Math.max(0, i - B.trail); j <= i; j++) if (gr.v.m1[j] != null && gr.v.w1[j] != null) pts.push([sx(gr.v.m1[j]), sy(gr.v.w1[j])]);
+    for (let j = Math.max(0, Math.ceil(fi - B.trail)); j <= Math.floor(fi); j++) if (gr.v.m1[j] != null && gr.v.w1[j] != null) pts.push([sx(gr.v.m1[j]), sy(gr.v.w1[j])]);
+    if (fi % 1) pts.push([sx(bubAt(gr.v.m1, fi)), sy(bubAt(gr.v.w1, fi))]);      // mid-glide: the trail follows the bubble
     return pts.length < 2 ? "" : `<polyline class="tr" points="${pts.map(p => p.join(",")).join(" ")}" fill="none" stroke="${bubColor(gr.v.newn[i]) === "#90a4ae" ? "#546e7a" : bubColor(gr.v.newn[i])}" stroke-width="1.5"/>` +
       pts.slice(0, -1).map(p => `<circle class="td" cx="${p[0]}" cy="${p[1]}" r="2.2" fill="#546e7a"/>`).join("");
   };
   live.sort((a, b) => (b.v.tg[i] || 0) - (a.v.tg[i] || 0));
   for (const gr of live) {
-    const v = gr.v, x = sx(v.m1[i]), y = sy(v.w1[i]), r = rad(v.tg[i]), c = bubColor(v.newn[i]);
+    const v = gr.v, x = sx(bubAt(v.m1, fi)), y = sy(bubAt(v.w1, fi)), r = rad(bubAt(v.tg, fi)), c = bubColor(v.newn[i]);
     const tip = `${gr.name}\n1M ${bpct(v.m1raw[i])} (vs market ${bpct(v.m1[i])})\n1W ${bpct(v.w1raw[i])} (vs market ${bpct(v.w1[i])})\n` +
       `${v.n[i]} stocks · ${v.up[i] == null ? "–" : Math.round(v.up[i] * 100) + "%"} up this week\n${v.tg[i]} on your Today + Grads · ${v.newn[i]} new breakouts (5 days)` +
       (i === D.length - 1 && v.new.length ? `\nnew: ${v.new.join(", ")}` : "") + `\nclick: ${B.level ? "list its stocks" : "open its industries"}`;
@@ -1264,7 +1285,7 @@ function drawBubbles() {
   }
   plot.innerHTML = svg + `</g>` + (zoomed ? `<text x="${W - R - 6}" y="${H - Bm - 24}" font-size="11" fill="#2962ff" text-anchor="end">zoomed · double-click to reset</text>` : "") + `</svg>`;
   plot.querySelectorAll(".bub").forEach(el => el.onclick = () => bubClick(el.dataset.k));
-  drawBubSide(G);
+  if (!frame) drawBubSide(G);
 }
 function bubClick(k) {
   const B = S.bub;
