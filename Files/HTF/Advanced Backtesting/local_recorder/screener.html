@@ -1459,7 +1459,7 @@ function bubClick(k) {
   const B = S.bub;
   if (B.dragged) return;
   if (!B.level) { B.level = k; B.ind = null; B.members = null; B.view = null; if (S.bubTimer) { clearInterval(S.bubTimer); S.bubTimer = null; } renderBubbles(); return; }
-  B.ind = k; loadBubMembers(k.split("|")[1]);
+  B.ind = k; B.showAll = false; loadBubMembers(k.split("|")[1]);
 }
 async function loadBubMembers(industry) {
   const B = S.bub, day = B.data.dates[B.idx];
@@ -1479,16 +1479,21 @@ function drawBubSide(G) {
     if (M.loading) h += `<div class="empty" style="padding:10px">Loading …</div>`;
     else if (M.error) h += `<div class="empty" style="padding:10px">Error: ${M.error}</div>`;
     else {
-      const on = M.rows.filter(r => r.tg).length;
-      h += `<div class="muted" style="padding:4px 8px">${M.rows.length} stocks on ${M.date} · ${on} on your Today + Grads · sorted by 1M</div>` +
-        `<table><tr><th>Ticker</th><th>1W</th><th>1M</th><th>Close</th></tr>` +
-        M.rows.map(r => `<tr><td><a href="/chart?t=${encodeURIComponent(r.t)}&asof=${M.date}&mode=${mode()}" target="_blank" rel="noopener">${r.t}</a>` +
+      // only your Today + Grads names by default; "show all" expands to every liquid stock (2027-01-01)
+      const mine = M.rows.filter(r => r.tg), shown = B.showAll ? M.rows : mine;
+      h += `<div class="muted" style="padding:4px 8px">${mine.length} on your Today + Grads · ${M.rows.length} liquid stocks in total · ${M.date} · sorted by 1M</div>` +
+        (shown.length ? "" : `<div class="empty" style="padding:10px">None of your Today + Grads names are in here.</div>`) +
+        (shown.length ? `<table><tr><th>Ticker</th><th>1W</th><th>1M</th><th>Close</th></tr>` : "<table>") +
+        shown.map(r => `<tr><td><a href="/chart?t=${encodeURIComponent(r.t)}&asof=${M.date}&mode=${mode()}" target="_blank" rel="noopener">${r.t}</a>` +
           `${r.tg ? '<span class="c-tg" title="On your Today + Grads">list</span>' : ""}${r.new ? '<span class="c-new" title="New breakout in the last 5 scan days">new</span>' : ""}` +
           `${M.industry ? "" : `<br><span class="muted nm">${r.ind}</span>`}</td>` +
-          `<td class="${scls(r.w1)}">${bpct(r.w1)}</td><td class="${scls(r.m1)}">${bpct(r.m1)}</td><td>${r.close}</td></tr>`).join("") + `</table>`;
+          `<td class="${scls(r.w1)}">${bpct(r.w1)}</td><td class="${scls(r.m1)}">${bpct(r.m1)}</td><td>${r.close}</td></tr>`).join("") + `</table>` +
+        (M.rows.length > mine.length ? `<div style="padding:6px 8px"><a href="#" data-showall="1" class="muted">${B.showAll ? "show only your Today + Grads" : `show all ${M.rows.length} stocks`}</a></div>` : "");
     }
     side.innerHTML = h;
-    side.querySelector("[data-back]").onclick = () => { B.members = null; B.ind = null; drawBubbles(); };
+    side.querySelector("[data-back]").onclick = () => { B.members = null; B.ind = null; B.showAll = false; drawBubbles(); };
+    const sa = side.querySelector("[data-showall]");
+    if (sa) sa.onclick = e => { e.preventDefault(); B.showAll = !B.showAll; drawBubSide(G); };
     return;
   }
   const rows = bubSortRows(G.filter(gr => gr.v.m1[i] != null && gr.v.n[i] >= 5), i);
